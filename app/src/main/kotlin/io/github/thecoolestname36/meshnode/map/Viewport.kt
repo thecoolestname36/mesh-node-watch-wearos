@@ -3,28 +3,20 @@ package io.github.thecoolestname36.meshnode.map
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import kotlin.math.hypot
 
-/** The part of the field that a screen of [size] pixels shows, with north up. */
-data class Viewport(val centre: FieldPoint, val pixelsPerMetre: Float, val size: Size) {
+/** The part of the world that a screen of [size] pixels shows, with [scale] pixels for each metre of [WorldPoint]. */
+data class Viewport(val centre: WorldPoint, val scale: Double, val size: Size) {
 
-    fun toScreen(point: FieldPoint) = Offset(
-        x = size.width / 2 + ((point.east - centre.east) * pixelsPerMetre).toFloat(),
-        y = size.height / 2 - ((point.north - centre.north) * pixelsPerMetre).toFloat(),
+    fun toScreen(point: WorldPoint) = Offset(
+        x = size.width / 2 + ((point.east - centre.east) * scale).toFloat(),
+        y = size.height / 2 - ((point.north - centre.north) * scale).toFloat(),
+    )
+
+    fun toWorld(at: Offset) = WorldPoint(
+        east = centre.east + (at.x - size.width / 2) / scale,
+        north = centre.north - (at.y - size.height / 2) / scale,
     )
 
     /** The new centre when the map is dragged by [pixels]. */
-    fun dragged(pixels: Offset) = FieldPoint(
-        east = centre.east - pixels.x / pixelsPerMetre,
-        north = centre.north + pixels.y / pixelsPerMetre,
-    )
+    fun dragged(pixels: Offset) = toWorld(Offset(size.width / 2, size.height / 2) - pixels)
 }
-
-/** Whether the picture shows [point]. */
-operator fun MapPlacement.contains(point: FieldPoint): Boolean {
-    val (x, y) = toPicture(point, 1, 1)
-    return x in 0.0..1.0 && y in 0.0..1.0
-}
-
-/** Pixels for each metre at which a screen of [screen] pixels across shows the whole picture, whichever way it is turned. */
-fun MapPlacement.wholePicture(screen: Float): Float = screen / hypot(widthMetres, heightMetres).toFloat()

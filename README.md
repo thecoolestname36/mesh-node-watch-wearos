@@ -1,8 +1,8 @@
 # Mesh Node
 
 A Wear OS app that is a watch interface for a radio on a mesh network. It works with Meshtastic® nodes: the watch
-connects straight to the radio and shows where the other nodes are, on a map picture of your own. No phone, internet
-connection or server is needed.
+connects straight to the radio and shows where the other nodes are, on a topographic map or on a map picture of your own.
+No phone or server is needed, and the internet only once for each place, to save its map.
 
 This is an early version, and it is being built in steps. The screens work, so far only in a debug build that reads a
 radio over the network. Pairing with a radio over Bluetooth comes next.
@@ -12,6 +12,9 @@ radio over the network. Pairing with a radio over Bluetooth comes next.
 - **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel to zoom
   and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. Every node
   shows the age of its position, and one that has not reported for six minutes is drawn faintly.
+- **Save map**: when there is no map of where you are, the app asks whether to save one. It fetches a detailed map of about
+  two miles, and two rougher ones around it. To prepare for another place, zoom out, drag to it and press "Save map" there.
+  Saved maps stay on the watch and work offline.
 - **Nodes**: every node, nearest first, with its distance, battery, signal and hops.
 - **Channels**: whether each channel's key is private and whether your radio shares its location there, with a switch that
   says whether the map and the node list show it.
@@ -51,28 +54,22 @@ A radio talks to one app at a time over the network: connecting takes it over fr
 Your own dot comes from the radio's GPS. By default a radio takes a new position only every two minutes, so set its GPS
 update interval to 10 seconds or less if you want the dot to follow you.
 
-## Choosing a map
+## Maps
 
-The map is built into the app. Without a choice that is [maps/sample.kmz](maps/sample.kmz), a made-up field in the middle
-of the Atlantic Ocean. Keep your own maps in `maps/private/`, which Git ignores, and name the one to use in
-`local.properties`:
+**Saved on the watch**: "USGS Topo" from
+[The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey,
+with contours, trails, roads and water. It is in the public domain and covers the United States only. The app asks the
+server only when you save a map, and the server then learns roughly which area you want.
+
+**Built into the app**: one picture of your own, such as the plan of a playing field. It is drawn over the topographic map.
+It is a KMZ file with one picture laid over the ground (in Google Earth: Add > Image Overlay, then save the overlay as KMZ).
+Its place and rotation are used; anything else in the file is ignored. Without a choice that is
+[maps/sample.kmz](maps/sample.kmz), a made-up field in the middle of the Atlantic Ocean. Put your file in `maps/private/`,
+which Git ignores, and name it in `local.properties`:
 
 ```properties
-map.file=maps/private/topo.kmz
+map.file=maps/private/my-field.kmz
 ```
-
-**A topographic map** of any place in the United States, with contours, trails, roads and water. This needs Python 3 and
-fetches one mile around the place that you name; `--help` shows the options:
-
-```bash
-tools/topo-map.py 41.3126 -74.0068
-```
-
-It is "USGS Topo" from [The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the
-U.S. Geological Survey, which is in the public domain.
-
-**Your own picture**, as a KMZ file with one picture laid over the ground (in Google Earth: Add > Image Overlay, then save
-the overlay as KMZ). Its place and rotation are used; anything else in the file is ignored.
 
 ## Licence
 

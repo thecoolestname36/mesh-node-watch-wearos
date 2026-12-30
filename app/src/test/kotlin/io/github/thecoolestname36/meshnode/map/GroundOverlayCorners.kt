@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
- * Changed for Mesh Node, 2026-12-30: only the package. Used to check MapPlacement against the official app.
+ * Changed for Mesh Node, 2026-12-30: only the package. Used to check Placement against the official app.
  */
 package io.github.thecoolestname36.meshnode.map
 

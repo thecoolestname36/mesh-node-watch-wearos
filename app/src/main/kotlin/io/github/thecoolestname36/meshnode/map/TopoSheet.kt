@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.thecoolestname36.meshnode.map
+
+import androidx.compose.ui.geometry.Offset
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.floor
+
+/**
+ * One square picture of "USGS Topo", the topographic map of the United States from The National Map of the U.S. Geological
+ * Survey. It is in the public domain.
+ *
+ * The server has its map at several levels, each twice as fine as the one before. [west] and [south] are the edges of the
+ * sheet in whole pixels of its [level], from the middle of the world, so that the picture is a sharp copy.
+ */
+data class TopoSheet(val level: Int, val west: Int, val south: Int) {
+    private val pixel = 2 * PI * EARTH_RADIUS / 256 / (1 shl level) // in metres of WorldPoint
+
+    val placement = Placement(
+        middle = WorldPoint((west + PIXELS / 2) * pixel, (south + PIXELS / 2) * pixel),
+        width = PIXELS * pixel,
+        height = PIXELS * pixel,
+    )
+
+    /** Pixels of the sheet for each metre of [WorldPoint]. */
+    val scale: Double get() = 1 / pixel
+
+    val fileName get() = "$level $west $south.jpg"
+
+    /** Asks for the area in the projection of web maps: for one in degrees the server draws a taller area without saying so. */
+    val address: String
+        get() {
+            val box = listOf(west, south, west + PIXELS, south + PIXELS).joinToString(",") { String.format(Locale.US, "%.4f", it * pixel) }
+            return "$SERVER?bbox=$box&bboxSR=3857&imageSR=3857&size=$PIXELS,$PIXELS&format=jpg&f=image"
+        }
+
+    companion object {
+        const val PIXELS = 1920
+
+        /** The finest map there is, in sheets about 2 miles wide. */
+        const val FINEST = 16
+
+        /** That, and two rougher ones, about 16 and 130 miles wide, to find the way to another place. */
+        val LEVELS = listOf(FINEST, 13, 10)
+
+        /**
+         * The sheet with [place] near its middle. Sheets start at every quarter of their size, so that the same area gives
+         * the same sheet, and the server is told only roughly where somebody is.
+         */
+        fun around(place: WorldPoint, level: Int): TopoSheet {
+            val pixel = 2 * PI * EARTH_RADIUS / 256 / (1 shl level)
+            fun edge(middle: Double) = floor((middle / pixel - PIXELS / 2) / STEP + 0.5).toInt() * STEP
+            return TopoSheet(level, edge(place.east), edge(place.north))
+        }
+
+        fun fromFileName(name: String): TopoSheet? {
+            val (level, west, south) = NAME.matchEntire(name)?.destructured ?: return null
+            return TopoSheet(level.toInt(), west.toInt(), south.toInt())
+        }
+
+        private const val STEP = PIXELS / 4
+        private val NAME = Regex("""(\d{1,2}) (-?\d{1,9}) (-?\d{1,9})\.jpg""")
+        private const val SERVER = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/export"
+    }
+}
+
+/**
+ * The sheets among [saved] to draw for this view, the roughest first.
+ *
+ * Starts with the finest level that is not too small to be read, and takes rougher ones only as long as a part of the screen
+ * is still empty.
+ */
+fun Viewport.sheetsToDraw(saved: Collection<TopoSheet>): List<TopoSheet> {
+    val right = size.width
+    val bottom = size.height
+    val points = listOf(Offset(0f, 0f), Offset(right, 0f), Offset(0f, bottom), Offset(right, bottom), Offset(right / 2, bottom / 2))
+        .map(::toWorld)
+    val chosen = mutableListOf<TopoSheet>()
+    for ((_, sheets) in saved.groupBy { it.level }.toSortedMap(reverseOrder())) {
+        if (points.all { point -> chosen.any { point in it.placement } }) break
+        chosen += sheets.filter { scale / it.scale >= SMALLEST && isOnScreen(it.placement) }
+    }
+    return chosen.reversed()
+}
+
+private fun Viewport.isOnScreen(sheet: Placement): Boolean {
+    val topLeft = toScreen(WorldPoint(sheet.middle.east - sheet.width / 2, sheet.middle.north + sheet.height / 2))
+    val bottomRight = toScreen(WorldPoint(sheet.middle.east + sheet.width / 2, sheet.middle.north - sheet.height / 2))
+    return topLeft.x < size.width && topLeft.y < size.height && bottomRight.x > 0 && bottomRight.y > 0
+}
+
+/** Pixels of the screen for each pixel of a sheet, below which a rougher sheet is easier to read. */
+private const val SMALLEST = 0.2

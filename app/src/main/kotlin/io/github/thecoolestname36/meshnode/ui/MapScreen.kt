@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -8,15 +9,19 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,39 +43,66 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
-import io.github.thecoolestname36.meshnode.map.FieldMap
-import io.github.thecoolestname36.meshnode.map.FieldPoint
+import io.github.thecoolestname36.meshnode.map.PlacedPicture
+import io.github.thecoolestname36.meshnode.map.SavedMaps
+import io.github.thecoolestname36.meshnode.map.SavedMaps.Saving
+import io.github.thecoolestname36.meshnode.map.TopoSheet
 import io.github.thecoolestname36.meshnode.map.Viewport
-import io.github.thecoolestname36.meshnode.map.contains
-import io.github.thecoolestname36.meshnode.map.wholePicture
+import io.github.thecoolestname36.meshnode.map.WorldPoint
+import io.github.thecoolestname36.meshnode.map.readPicture
+import io.github.thecoolestname36.meshnode.map.sheetsToDraw
+import io.github.thecoolestname36.meshnode.map.toWorld
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Node
 import io.github.thecoolestname36.meshnode.radio.shown
 import kotlin.math.exp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Where everybody is. The bezel zooms and a finger moves the map. */
 @Composable
 fun MapScreen(
     state: MapState,
+    saved: SavedMaps,
     mesh: Mesh,
     hiddenChannels: Set<Int>,
     now: Int,
     onOpenNode: (Int) -> Unit,
     onOpenNodes: () -> Unit,
+    onSaveMap: (WorldPoint) -> Unit,
 ) {
+    val sheets by saved.sheets.collectAsStateWithLifecycle()
+    val saving by saved.saving.collectAsStateWithLifecycle()
+    val field = (state as? MapState.Ready)?.map
+    val own = mesh.own?.fix?.place?.toWorld()
+
+    // Null follows the own dot; as long as its place is not known, that is the middle of the built-in map.
+    var chosen by rememberSaveable(stateSaver = WorldPointSaver) { mutableStateOf<WorldPoint?>(null) }
+    val centre = chosen ?: own ?: field?.placement?.middle
+    val hasMap = centre != null && (field != null && centre in field.placement || sheets.any { it.level == TopoSheet.FINEST && centre in it.placement })
+    var asked by rememberSaveable { mutableStateOf(false) }
+
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
-            if (state is MapState.Ready) FieldView(state.map, mesh, mesh.shown(hiddenChannels), now, onOpenNode)
+            if (centre != null && state != MapState.Loading) {
+                FieldView(field, saved, sheets, centre, onCentre = { chosen = it }, mesh, mesh.shown(hiddenChannels), now, onOpenNode)
+            }
             val line = when {
+                saving == Saving.Busy -> "Saving map"
+                saving == Saving.Failed -> "Map not saved"
                 state is MapState.Unreadable -> "Can't read the map"
                 mesh.link == Link.Connecting -> "Connecting to radio"
                 mesh.link == Link.NotConnected -> "Radio not connected"
@@ -85,47 +117,86 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            CompactButton(
-                onClick = onOpenNodes,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                colors = ButtonDefaults.buttonColors(containerColor = Look.Ground, contentColor = Look.Text),
-            ) { Text("Nodes") }
+            Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (centre != null && !hasMap && saving != Saving.Busy) MapButton("Save map") { onSaveMap(centre) }
+                MapButton("Nodes", onOpenNodes)
+            }
         }
     }
+
+    // Once each time the app is opened, when it knows where it is.
+    AlertDialog(
+        visible = own != null && state != MapState.Loading && !hasMap && !asked && chosen == null,
+        onDismissRequest = { asked = true },
+        title = { Text("Save a map of this area?") },
+        text = { Text("Up to 5 MB from the internet. It then works offline.", textAlign = TextAlign.Center) },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(onClick = {
+                asked = true
+                centre?.let(onSaveMap)
+            })
+        },
+    )
 }
 
+@Composable
+private fun MapButton(text: String, onClick: () -> Unit) = CompactButton(
+    onClick = onClick,
+    colors = ButtonDefaults.buttonColors(containerColor = Look.Ground, contentColor = Look.Text),
+) { Text(text) }
+
+private val WorldPointSaver = listSaver<WorldPoint?, Double>(
+    save = { point -> point?.let { listOf(it.east, it.north) }.orEmpty() },
+    restore = { if (it.isEmpty()) null else WorldPoint(it[0], it[1]) },
+)
+
 /** A node on the map. */
-private class Dot(val node: Node, val at: FieldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?)
+private class Dot(val node: Node, val at: WorldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?)
 
 @Composable
-private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, onOpenNode: (Int) -> Unit) = BoxWithConstraints {
+private fun FieldView(
+    field: PlacedPicture?,
+    saved: SavedMaps,
+    sheets: Set<TopoSheet>,
+    centre: WorldPoint,
+    onCentre: (WorldPoint?) -> Unit,
+    mesh: Mesh,
+    others: List<Node>,
+    now: Int,
+    onOpenNode: (Int) -> Unit,
+) = BoxWithConstraints {
     val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-    val placement = map.placement
-    val farthest = placement.wholePicture(size.minDimension)
-    val nearest = size.minDimension / 20 // 20 m, or 66 ft, across
-    // It opens at 150 m, or 490 ft, across, or wider when the picture is too coarse to be read at that size.
-    val pictureScale = (map.picture.width / placement.widthMetres).toFloat()
-    val atFirst = minOf(size.minDimension / 150, 2 * pictureScale)
-    var zoom by remember { mutableFloatStateOf(atFirst.coerceIn(farthest, maxOf(farthest, nearest))) }
+    // Pixels for each metre on the ground. It opens at 150 m, or 490 ft, across, or wider where the map is too rough for that.
+    val finest = field?.takeIf { centre in it.placement }?.scale ?: TopoSheet.around(centre, TopoSheet.FINEST).scale
+    var zoomed by rememberSaveable { mutableStateOf<Double?>(null) }
+    val zoom = zoomed ?: minOf(size.minDimension / 150.0, 2 * finest / centre.groundScale)
+    val view = Viewport(centre, zoom * centre.groundScale, size)
+
+    val toDraw = view.sheetsToDraw(sheets)
+    val pictures = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
+    LaunchedEffect(toDraw) {
+        // Only what is on the screen is kept in memory. The old ones stay until the new ones are there.
+        (toDraw - pictures.keys).forEach { sheet ->
+            val bytes = runCatching { saved.read(sheet) }.getOrNull() ?: return@forEach
+            val picture = withContext(Dispatchers.Default) { readPicture(bytes, Bitmap.Config.RGB_565) } ?: return@forEach
+            pictures[sheet] = PlacedPicture(picture, sheet.placement)
+        }
+        pictures.keys.retainAll(toDraw.toSet())
+    }
 
     val own = mesh.own
-    val ownPoint = own?.fix?.let { placement.toField(it.place) }
-    // Null follows the own dot, as long as it is on the picture; without one it is the middle of the picture.
-    var chosen by remember { mutableStateOf<FieldPoint?>(null) }
-    val view = Viewport(chosen ?: ownPoint?.takeIf { it in placement } ?: FieldPoint(0.0, 0.0), zoom, size)
-
     fun dot(node: Node): Dot? {
         val fix = node.fix ?: return null
         // The own place is new every few seconds, so its age only matters when that has stopped.
         val age = ageText(fix.time, now).takeUnless { node === own && it == "now" }
-        return Dot(node, placement.toField(fix.place), node === own, isIdle(fix.time, now), age)
+        return Dot(node, fix.place.toWorld(), node === own, isIdle(fix.time, now), age)
     }
     // The own dot is drawn last, so that no other one covers it. Idle ones come first.
     val dots = others.mapNotNull(::dot).sortedBy { !it.isIdle } + listOfNotNull(own?.let(::dot))
 
     val latestView by rememberUpdatedState(view)
     val latestDots by rememberUpdatedState(dots)
-    val latestOwnPoint by rememberUpdatedState(ownPoint)
+    val latestZoom by rememberUpdatedState(zoom)
     val text = rememberTextMeasurer(cacheSize = 64)
 
     Canvas(
@@ -134,7 +205,8 @@ private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, o
             .semantics { contentDescription = "Map with ${dots.size} nodes" }
             .onRotaryScrollEvent {
                 // Clockwise, which moves a list down, makes the map larger.
-                zoom = (zoom * exp(it.verticalScrollPixels / ZOOM_PIXELS)).coerceIn(farthest, maxOf(farthest, nearest))
+                val across = size.minDimension.toDouble()
+                zoomed = (latestZoom * exp(it.verticalScrollPixels / ZOOM_PIXELS)).coerceIn(across / FARTHEST, across / NEAREST)
                 true
             }
             .requestFocusOnHierarchyActive()
@@ -142,7 +214,7 @@ private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, o
             .pointerInput(Unit) {
                 detectDragGestures { change, by ->
                     change.consume()
-                    chosen = latestView.dragged(by)
+                    onCentre(latestView.dragged(by))
                 }
             }
             .pointerInput(Unit) {
@@ -152,29 +224,29 @@ private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, o
                     if (touched != null) {
                         onOpenNode(touched.node.num)
                     } else {
-                        chosen = latestOwnPoint?.takeIf { it !in placement } // on the picture, null follows it
+                        onCentre(null)
                     }
                 }
             },
     ) {
-        drawPicture(map, view)
+        toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, view) } }
+        if (field != null) drawPicture(field, view) // the field's own map is the best there is
         // Two rounds, so that no name covers a dot.
         dots.forEach { drawName(it, view.toScreen(it.at), text) }
         dots.forEach { drawDot(it, view.toScreen(it.at)) }
     }
 }
 
-private fun DrawScope.drawPicture(map: FieldMap, view: Viewport) {
+private fun DrawScope.drawPicture(map: PlacedPicture, view: Viewport) {
     val picture = map.picture
-    val middle = view.toScreen(FieldPoint(0.0, 0.0))
+    val middle = view.toScreen(map.placement.middle)
     withTransform({
-        // Read from the last line up: a pixel of the picture becomes metres, is turned, and gets its place on the screen.
+        // Read from the last line up: a pixel of the picture gets its size on the screen, is turned, and gets its place.
         translate(middle.x, middle.y)
-        scale(view.pixelsPerMetre, view.pixelsPerMetre, pivot = Offset.Zero)
         rotate(map.placement.clockwiseDegrees, pivot = Offset.Zero)
         scale(
-            (map.placement.widthMetres / picture.width).toFloat(),
-            (map.placement.heightMetres / picture.height).toFloat(),
+            (map.placement.width / picture.width * view.scale).toFloat(),
+            (map.placement.height / picture.height * view.scale).toFloat(),
             pivot = Offset.Zero,
         )
     }) {
@@ -231,3 +303,7 @@ private val TOUCH_RADIUS = 24.dp
 
 /** How far the bezel turns to make the map about 2.7 times as large. */
 private const val ZOOM_PIXELS = 500f
+
+/** How many metres of the ground the screen can show from side to side: 66 ft to 62 miles. */
+private const val NEAREST = 20
+private const val FARTHEST = 100_000

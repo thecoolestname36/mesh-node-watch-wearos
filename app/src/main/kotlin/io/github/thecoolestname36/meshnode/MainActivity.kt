@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.thecoolestname36.meshnode.map.SavedMaps
+import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.map.readFieldMap
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Radio
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.RadioTransport
+import java.io.File
 
 open class MainActivity : ComponentActivity() {
 
@@ -39,7 +42,9 @@ open class MainActivity : ComponentActivity() {
             }
         }
         val mesh = radio?.mesh ?: MutableStateFlow(Mesh())
-        setContent { MeshNodeApp(::readMap, mesh, settings) }
+        val maps = SavedMaps(File(filesDir, "maps"))
+        val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
+        setContent { MeshNodeApp(::readMap, maps, saveMap, mesh, settings) }
     }
 
     private suspend fun readMap(): MapState = withContext(Dispatchers.IO) {

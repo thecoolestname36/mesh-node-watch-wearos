@@ -15,7 +15,9 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
-import io.github.thecoolestname36.meshnode.map.FieldMap
+import io.github.thecoolestname36.meshnode.map.PlacedPicture
+import io.github.thecoolestname36.meshnode.map.SavedMaps
+import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.settings.Settings
 import kotlinx.coroutines.delay
@@ -23,7 +25,13 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** The map, and what opens from it. */
 @Composable
-fun MeshNodeApp(readMap: suspend () -> MapState, radio: StateFlow<Mesh>, settings: Settings) {
+fun MeshNodeApp(
+    readMap: suspend () -> MapState,
+    savedMaps: SavedMaps,
+    onSaveMap: (WorldPoint) -> Unit,
+    radio: StateFlow<Mesh>,
+    settings: Settings,
+) {
     val screens = rememberSwipeDismissableNavController()
     // Read inside the screens below, not here: the navigation keeps the screens that it was first given.
     val map by produceState<MapState>(MapState.Loading) { value = readMap() }
@@ -34,7 +42,9 @@ fun MeshNodeApp(readMap: suspend () -> MapState, radio: StateFlow<Mesh>, setting
         AppScaffold {
             SwipeDismissableNavHost(screens, startDestination = "map") {
                 val openNode = { num: Int -> screens.navigate("node/$num") }
-                composable("map") { MapScreen(map, mesh, hidden, now, openNode, onOpenNodes = { screens.navigate("nodes") }) }
+                composable("map") {
+                    MapScreen(map, savedMaps, mesh, hidden, now, openNode, onOpenNodes = { screens.navigate("nodes") }, onSaveMap)
+                }
                 composable("nodes") { NodesScreen(mesh, hidden, now, openNode, onOpenChannels = { screens.navigate("channels") }) }
                 composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
                     NodeScreen(mesh, it.arguments!!.getInt("num"), now)
@@ -48,7 +58,7 @@ fun MeshNodeApp(readMap: suspend () -> MapState, radio: StateFlow<Mesh>, setting
 sealed interface MapState {
     data object Loading : MapState
     data object Unreadable : MapState
-    class Ready(val map: FieldMap) : MapState
+    class Ready(val map: PlacedPicture) : MapState
 }
 
 /** The time, often enough for the ages on the screen. */

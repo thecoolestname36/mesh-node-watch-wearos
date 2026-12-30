@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.thecoolestname36.meshnode.radio
+
+import org.meshtastic.sdk.PositionUtils
+
+/**
+ * The other nodes that the map and the node list show when the channels in [hidden] are switched off.
+ *
+ * With every channel on that is all of them. Otherwise it is those whose position came in on a channel that is on; a node
+ * whose channel is not known yet stays hidden, because it could belong to one that is off.
+ */
+fun Mesh.shown(hidden: Set<Int>): List<Node> {
+    val others = nodes.values.filter { it.num != ownNum }
+    if (channels.none { it.index in hidden }) return others
+    return others.filter { node -> fixChannels[node.num].let { it != null && it !in hidden } }
+}
+
+/** Nearest first; nodes without a distance come last, the one heard most recently first. */
+fun Mesh.nearestFirst(nodes: List<Node>): List<Node> =
+    nodes.sortedWith(compareBy<Node, Double?>(nullsLast()) { distanceTo(it) }.thenByDescending { it.lastHeard })
+
+/** In metres, or null when one of the two places is not known. */
+fun Mesh.distanceTo(node: Node): Double? = between(node) { from, to -> PositionUtils.distance(from.place, to.place) }
+
+/** In degrees clockwise from north, or null when one of the two places is not known. */
+fun Mesh.bearingTo(node: Node): Double? = between(node) { from, to -> PositionUtils.bearing(from.place, to.place) }
+
+private fun Mesh.between(node: Node, measure: (Fix, Fix) -> Double): Double? {
+    val from = own?.fix ?: return null
+    val to = node.fix ?: return null
+    return measure(from, to)
+}

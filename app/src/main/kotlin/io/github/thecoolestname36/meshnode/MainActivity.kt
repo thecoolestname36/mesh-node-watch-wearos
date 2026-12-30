@@ -4,17 +4,22 @@ package io.github.thecoolestname36.meshnode
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.Text
+import io.github.thecoolestname36.meshnode.map.readFieldMap
+import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Radio
-import io.github.thecoolestname36.meshnode.ui.MeshList
+import io.github.thecoolestname36.meshnode.settings.Settings
+import io.github.thecoolestname36.meshnode.ui.MapState
+import io.github.thecoolestname36.meshnode.ui.MeshNodeApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.RadioTransport
 
 open class MainActivity : ComponentActivity() {
@@ -24,22 +29,20 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val radio = transport()?.let { transport -> Radio({ transport }) }
+        val settings = Settings(getSharedPreferences(localClassName, MODE_PRIVATE))
+        val radio = transport()?.let { transport -> Radio({ transport }, settings.fixChannels) }
         if (radio != null) {
             // Connected only while the app can be seen.
             lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { radio.stayConnected() } }
-        }
-        setContent {
-            MaterialTheme {
-                AppScaffold {
-                    if (radio == null) {
-                        Text("No radio chosen")
-                    } else {
-                        val mesh by radio.mesh.collectAsStateWithLifecycle()
-                        MeshList(mesh)
-                    }
-                }
+            lifecycleScope.launch {
+                radio.mesh.map { it.fixChannels }.distinctUntilChanged().drop(1).collect { settings.fixChannels = it }
             }
         }
+        val mesh = radio?.mesh ?: MutableStateFlow(Mesh())
+        setContent { MeshNodeApp(::readMap, mesh, settings) }
+    }
+
+    private suspend fun readMap(): MapState = withContext(Dispatchers.IO) {
+        readFieldMap(assets.open("map.kmz").use { it.readBytes() })?.let(MapState::Ready) ?: MapState.Unreadable
     }
 }

@@ -4,15 +4,20 @@ A Wear OS app that is a watch interface for a radio on a mesh network. It works 
 connects straight to the radio and shows where the other nodes are, on a map picture of your own. No phone, internet
 connection or server is needed.
 
-This is an early version, and it is being built in steps. So far it can read a map file, and a debug build can read a
-radio over the network and list its nodes and channels; the map screen and Bluetooth come next.
+This is an early version, and it is being built in steps. The screens work, so far only in a debug build that reads a
+radio over the network. Pairing with a radio over Bluetooth comes next.
 
-## What version 1 will do
+## What it does
 
-- Pick a nearby radio and pair with it over Bluetooth.
-- Show the nodes on the map, north up.
-- List the nodes with their distance, and show what the radio knows about each.
-- List the radio's channels, and choose which ones are shown on the map.
+- **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel to zoom
+  and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. A position older than two
+  minutes turns grey and shows its age.
+- **Nodes**: every node, nearest first, with its distance, battery, signal and hops.
+- **Channels**: whether each channel's key is private and whether your radio shares its location there, with a switch that
+  says whether the map and the node list show it.
+
+A radio does not remember on which channel a position came in. The app does, from the moment it first hears it. So when a
+channel is switched off, nodes whose channel is not known yet are hidden as well.
 
 It sends nothing onto the mesh, and it is connected only while the app is open.
 

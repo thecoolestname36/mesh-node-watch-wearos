@@ -27,6 +27,9 @@ class MapPlacement(private val overlay: KmlGroundOverlay) {
     val widthMetres = (overlay.east - overlay.west) * metresPerDegreeEast
     val heightMetres = (overlay.north - overlay.south) * METRES_PER_DEGREE
 
+    /** How far the picture is turned when north is up, the way a clock and Compose turn. */
+    val clockwiseDegrees = -overlay.rotationDegrees.toFloat()
+
     fun toField(place: LatLng) = FieldPoint(
         east = (place.longitude - middle.longitude) * metresPerDegreeEast,
         north = (place.latitude - middle.latitude) * METRES_PER_DEGREE,

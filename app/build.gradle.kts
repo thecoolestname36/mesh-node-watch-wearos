@@ -58,10 +58,12 @@ androidComponents.onVariants { variant ->
 
 dependencies {
     implementation(libs.activity.compose)
+    implementation(libs.core.ktx)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.meshtastic.sdk.core)
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.material3)
+    implementation(libs.wear.compose.navigation)
     implementation(libs.xmlutil.core)
 
     debugImplementation(libs.meshtastic.sdk.transport.tcp)

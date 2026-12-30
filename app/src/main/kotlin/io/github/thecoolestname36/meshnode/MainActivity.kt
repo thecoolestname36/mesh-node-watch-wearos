@@ -6,26 +6,30 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import io.github.thecoolestname36.meshnode.map.SavedMaps
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.map.readFieldMap
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
+import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import io.github.thecoolestname36.meshnode.ui.MapState
 import io.github.thecoolestname36.meshnode.ui.MeshNodeApp
+import java.io.File
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.RadioTransport
-import java.io.File
 
 open class MainActivity : ComponentActivity() {
     private val settings by lazy { Settings(getSharedPreferences(localClassName, MODE_PRIVATE)) }
@@ -39,11 +43,23 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val radio = Radio(settings.fixChannels)
+        val messages = Messages(File(filesDir, "messages"))
+        lifecycleScope.launch(Dispatchers.IO) { messages.keep() }
+        val radio = Radio(messages, settings.fixChannels)
+        val isWriting = MutableStateFlow(false)
         lifecycleScope.launch {
-            // Connected only while the app can be seen.
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                transports.collectLatest { transport -> if (transport != null) radio.stayConnected(transport) }
+            // Connected only while the app can be seen, or while the input of the watch covers it.
+            val isInUse = lifecycle.currentStateFlow.combine(isWriting) { state, writing -> writing || state.isAtLeast(Lifecycle.State.STARTED) }
+            isInUse.distinctUntilChanged().combine(transports) { inUse, transport -> transport.takeIf { inUse } }
+                .collectLatest { transport -> if (transport != null) radio.stayConnected(transport) }
+        }
+        lifecycleScope.launch {
+            // Whoever walks away while writing does not come back to say so.
+            isWriting.collectLatest { writing ->
+                if (writing) {
+                    delay(3.minutes)
+                    isWriting.value = false
+                }
             }
         }
         lifecycleScope.launch {
@@ -55,7 +71,7 @@ open class MainActivity : ComponentActivity() {
         }
         val maps = SavedMaps(File(filesDir, "maps"))
         val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
-        setContent { MeshNodeApp(::readMap, maps, saveMap, radio.mesh, settings, bluetooth, choose) }
+        setContent { MeshNodeApp(::readMap, maps, saveMap, radio, messages, { isWriting.value = it }, settings, bluetooth, choose) }
     }
 
     private suspend fun readMap(): MapState = withContext(Dispatchers.IO) {

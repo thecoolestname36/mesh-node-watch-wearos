@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.navigation)
+    implementation(libs.wear.input)
     implementation(libs.xmlutil.core)
 
     debugImplementation(libs.meshtastic.sdk.transport.tcp)

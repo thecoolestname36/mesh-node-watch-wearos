@@ -12,9 +12,11 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -87,8 +89,10 @@ fun MapScreen(
     mesh: Mesh,
     hiddenChannels: Set<Int>,
     now: Int,
+    unread: Int,
     onOpenNode: (Int) -> Unit,
     onOpenNodes: () -> Unit,
+    onOpenChat: () -> Unit,
     onSaveMap: (WorldPoint) -> Unit,
 ) {
     val sheets by saved.sheets.collectAsStateWithLifecycle()
@@ -124,9 +128,12 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (centre != null && !hasMap && saving != Saving.Busy) MapButton("Save map") { onSaveMap(centre) }
-                MapButton("Nodes", onOpenNodes)
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (centre != null && !hasMap && saving != Saving.Busy) MapButton("Save map", { onSaveMap(centre) })
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Node else Look.Text)
+                    MapButton("Nodes", onOpenNodes)
+                }
             }
         }
     }
@@ -147,9 +154,9 @@ fun MapScreen(
 }
 
 @Composable
-private fun MapButton(text: String, onClick: () -> Unit) = CompactButton(
+private fun MapButton(text: String, onClick: () -> Unit, color: Color = Look.Text) = CompactButton(
     onClick = onClick,
-    colors = ButtonDefaults.buttonColors(containerColor = Look.Ground, contentColor = Look.Text),
+    colors = ButtonDefaults.buttonColors(containerColor = Look.Ground, contentColor = color),
 ) { Text(text) }
 
 private val WorldPointSaver = listSaver<WorldPoint?, Double>(

@@ -20,11 +20,11 @@ import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
-import io.github.thecoolestname36.meshnode.radio.Mesh
+import io.github.thecoolestname36.meshnode.radio.Messages
+import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
 
 /** The map, and what opens from it. */
 @Composable
@@ -32,7 +32,9 @@ fun MeshNodeApp(
     readMap: suspend () -> MapState,
     savedMaps: SavedMaps,
     onSaveMap: (WorldPoint) -> Unit,
-    radio: StateFlow<Mesh>,
+    radio: Radio,
+    messages: Messages,
+    onWriting: (Boolean) -> Unit,
     settings: Settings,
     /** Null when the radio is not reached over Bluetooth. */
     bluetooth: Bluetooth?,
@@ -41,7 +43,8 @@ fun MeshNodeApp(
     val screens = rememberSwipeDismissableNavController()
     // Read inside the screens below, not here: the navigation keeps the screens that it was first given.
     val map by produceState<MapState>(MapState.Loading) { value = readMap() }
-    val mesh by radio.collectAsStateWithLifecycle()
+    val mesh by radio.mesh.collectAsStateWithLifecycle()
+    val texts by messages.list.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
     val now by secondsSince1970()
@@ -54,7 +57,14 @@ fun MeshNodeApp(
             SwipeDismissableNavHost(screens, startDestination = "map") {
                 val openNode = { num: Int -> screens.navigate("node/$num") }
                 composable("map") {
-                    MapScreen(map, savedMaps, mesh, hidden, now, openNode, onOpenNodes = { screens.navigate("nodes") }, onSaveMap)
+                    MapScreen(
+                        map, savedMaps, mesh, hidden, now,
+                        unread = texts.count { !it.isRead },
+                        openNode,
+                        onOpenNodes = { screens.navigate("nodes") },
+                        onOpenChat = { screens.navigate("chat") },
+                        onSaveMap,
+                    )
                 }
                 composable("nodes") {
                     NodesScreen(
@@ -65,6 +75,23 @@ fun MeshNodeApp(
                 }
                 composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
                     NodeScreen(mesh, it.arguments!!.getInt("num"), now)
+                }
+                composable("chat") { ChatsScreen(mesh, texts, onOpen = { screens.navigate("chat/$it") }) }
+                composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
+                    val index = it.arguments!!.getInt("channel")
+                    ChatScreen(
+                        mesh,
+                        index,
+                        mesh.channels.find { channel -> channel.index == index },
+                        texts.filter { text -> text.channel == index },
+                        now,
+                        onRead = { messages.markRead(index) },
+                        onWriting,
+                        onSend = { text, instead ->
+                            instead?.let(messages::remove)
+                            radio.send(index, text)
+                        },
+                    )
                 }
                 composable("channels") { ChannelsScreen(mesh, hidden, settings::show, settings::showAll) }
                 if (bluetooth != null) {

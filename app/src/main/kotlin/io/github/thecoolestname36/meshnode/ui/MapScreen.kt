@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
@@ -94,7 +95,7 @@ fun MapScreen(
 }
 
 /** A node on the map. */
-private class Dot(val node: Node, val at: FieldPoint, val isOwn: Boolean, val isOld: Boolean, val label: String)
+private class Dot(val node: Node, val at: FieldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?)
 
 @Composable
 private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, onOpenNode: (Int) -> Unit) = BoxWithConstraints {
@@ -112,18 +113,17 @@ private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, o
 
     fun dot(node: Node): Dot? {
         val fix = node.fix ?: return null
-        val old = isOld(fix.time, now)
-        val label = if (old) "${node.shortName} ${ageText(fix.time, now)}" else node.shortName
-        return Dot(node, placement.toField(fix.place), node === own, old, label)
+        // The own place is new every few seconds, so its age only matters when that has stopped.
+        val age = ageText(fix.time, now).takeUnless { node === own && it == "now" }
+        return Dot(node, placement.toField(fix.place), node === own, isIdle(fix.time, now), age)
     }
-    // The own dot is drawn last, so that no other one covers it. Old ones come first.
-    val dots = others.mapNotNull(::dot).sortedBy { !it.isOld } + listOfNotNull(own?.let(::dot))
+    // The own dot is drawn last, so that no other one covers it. Idle ones come first.
+    val dots = others.mapNotNull(::dot).sortedBy { !it.isIdle } + listOfNotNull(own?.let(::dot))
 
     val latestView by rememberUpdatedState(view)
     val latestDots by rememberUpdatedState(dots)
     val latestOwnPoint by rememberUpdatedState(ownPoint)
     val text = rememberTextMeasurer(cacheSize = 64)
-    val label = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
     Canvas(
         Modifier
@@ -156,7 +156,7 @@ private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, o
     ) {
         drawPicture(map, view)
         // Two rounds, so that no name covers a dot.
-        dots.forEach { drawName(it, view.toScreen(it.at), text, label) }
+        dots.forEach { drawName(it, view.toScreen(it.at), text) }
         dots.forEach { drawDot(it, view.toScreen(it.at)) }
     }
 }
@@ -184,29 +184,42 @@ private fun DrawScope.drawPicture(map: FieldMap, view: Viewport) {
     }
 }
 
+private val Dot.opacity get() = if (isIdle) Look.IDLE_OPACITY else 1f
+
 private fun DrawScope.drawDot(dot: Dot, at: Offset) {
-    val color = when {
-        dot.isOld -> Look.Old
-        dot.isOwn -> Look.Own
-        else -> Look.Node
-    }
-    drawCircle(if (dot.isOwn) Color.White else Look.Ground, (DOT_RADIUS + DOT_EDGE).toPx(), at)
-    drawCircle(color, DOT_RADIUS.toPx(), at)
+    val edge = DOT_EDGE.toPx()
+    val radius = DOT_RADIUS.toPx()
+    // A ring around the dot, not a larger dot under it, which would show through an idle one.
+    drawCircle(if (dot.isOwn) Color.White else Look.Ground, radius + edge / 2, at, dot.opacity, Stroke(edge))
+    drawCircle(if (dot.isOwn) Look.Own else Look.Node, radius, at, dot.opacity)
 }
 
-private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer, style: TextStyle) {
-    val name = text.measure(dot.label, style, maxLines = 1)
+/** The short name, and under it a clock and the age of the position. */
+private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
+    val name = text.measure(dot.node.shortName, NAME_STYLE, maxLines = 1)
+    val age = dot.age?.let { text.measure(it, AGE_STYLE, maxLines = 1) }
     val margin = 4.dp.toPx()
-    val corner = Offset(at.x + (DOT_RADIUS + DOT_EDGE + 2.dp).toPx(), at.y - name.size.height / 2f)
-    drawRoundRect(
-        Look.Ground,
-        topLeft = corner,
-        size = Size(name.size.width + 2 * margin, name.size.height.toFloat()),
-        cornerRadius = CornerRadius(margin),
-    )
-    drawText(name, if (dot.isOld) Look.Old else Look.Text, topLeft = Offset(corner.x + margin, corner.y))
+    val clock = 4.dp.toPx() // its radius
+    val clockSpace = 2 * clock + 3.dp.toPx()
+    val width = maxOf(name.size.width.toFloat(), if (age != null) clockSpace + age.size.width else 0f)
+    val height = name.size.height + (age?.size?.height ?: 0)
+    val corner = Offset(at.x + (DOT_RADIUS + DOT_EDGE + 2.dp).toPx(), at.y - height / 2f)
+
+    drawRoundRect(Look.Ground, corner, Size(width + 2 * margin, height.toFloat()), CornerRadius(margin), alpha = dot.opacity)
+    drawText(name, Look.Text, corner + Offset(margin, 0f), dot.opacity)
+    if (age != null) {
+        val line = corner + Offset(margin, name.size.height.toFloat())
+        val middle = line + Offset(clock, age.size.height / 2f)
+        val thin = Stroke(1.dp.toPx())
+        drawCircle(Look.Text, clock - thin.width / 2, middle, dot.opacity, thin)
+        drawLine(Look.Text, middle, middle - Offset(0f, clock * 0.6f), thin.width, alpha = dot.opacity)
+        drawLine(Look.Text, middle, middle + Offset(clock * 0.5f, 0f), thin.width, alpha = dot.opacity)
+        drawText(age, Look.Text, line + Offset(clockSpace, 0f), dot.opacity)
+    }
 }
 
+private val NAME_STYLE = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
+private val AGE_STYLE = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
 private val DOT_RADIUS = 7.dp
 private val DOT_EDGE = 3.dp
 

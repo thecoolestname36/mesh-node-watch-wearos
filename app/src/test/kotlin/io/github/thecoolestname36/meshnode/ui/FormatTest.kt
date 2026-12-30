@@ -17,14 +17,15 @@ class FormatTest {
     @Test
     fun `ages use the largest unit that fits`() {
         val now = 1_000_000
-        assertEquals(listOf("now", "now", "1 min", "59 min", "1 h", "23 h", "1 d"), listOf(-30, 59, 60, 3599, 3600, 86_399, 86_400).map { ageText(now - it, now) })
+        assertEquals(listOf("now", "now", "1m", "59m", "1h", "23h", "1d"), listOf(-30, 59, 60, 3599, 3600, 86_399, 86_400).map { ageText(now - it, now) })
         assertEquals("?", ageText(0, now))
-        assertEquals(listOf("just now", "2 min ago", "age unknown"), listOf(agoText(now, now), agoText(now - 120, now), agoText(0, now)))
+        assertEquals("age unknown", agoText(0, now))
+        assertEquals(listOf("just now", "2 min ago", "3 h ago", "4 d ago"), listOf(0, 120, 10_800, 345_600).map { agoText(now - it, now) })
     }
 
     @Test
-    fun `a position is old after two minutes, or when its time is not known`() {
-        assertEquals(listOf(false, true, true), listOf(isOld(880, 1000), isOld(879, 1000), isOld(0, 1000)))
+    fun `a node is idle after six minutes, or when the time of its position is not known`() {
+        assertEquals(listOf(false, false, true, true), listOf(isIdle(700, 1000), isIdle(640, 1000), isIdle(639, 1000), isIdle(0, 1000)))
     }
 
     @Test

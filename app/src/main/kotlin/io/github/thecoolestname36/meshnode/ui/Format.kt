@@ -12,32 +12,40 @@ fun distanceText(metres: Double): String =
         String.format(Locale.US, "%,.1f mi", metres / METRES_PER_MILE)
     }
 
-/** How long before [now] the moment [time] was, both in seconds since 1970. A [time] of 0 is not known. */
+/** How long before [now] the moment [time] was, both in seconds since 1970: now, 12m, 3h, 2d. A [time] of 0 is not known. */
 fun ageText(time: Int, now: Int): String {
     val seconds = now - time
     return when {
         time == 0 -> "?"
         seconds < 60 -> "now" // also when the clocks of the watch and the radio differ a little
-        seconds < 3600 -> "${seconds / 60} min"
-        seconds < 86_400 -> "${seconds / 3600} h"
-        else -> "${seconds / 86_400} d"
+        seconds < 3600 -> "${seconds / 60}m"
+        seconds < 86_400 -> "${seconds / 3600}h"
+        else -> "${seconds / 86_400}d"
     }
 }
 
-/** [ageText] in words: "just now", "3 min ago". */
-fun agoText(time: Int, now: Int): String = when (val age = ageText(time, now)) {
-    "now" -> "just now"
-    "?" -> "age unknown"
-    else -> "$age ago"
+/** The same in words: just now, 12 min ago. */
+fun agoText(time: Int, now: Int): String {
+    val seconds = now - time
+    return when {
+        time == 0 -> "age unknown"
+        seconds < 60 -> "just now"
+        seconds < 3600 -> "${seconds / 60} min ago"
+        seconds < 86_400 -> "${seconds / 3600} h ago"
+        else -> "${seconds / 86_400} d ago"
+    }
 }
 
-/** Whether a position from [time] is too old to be trusted. */
-fun isOld(time: Int, now: Int): Boolean = time == 0 || now - time > OLD_AFTER_SECONDS
+/** Whether a position from [time] is so old that the node may have gone. */
+fun isIdle(time: Int, now: Int): Boolean = time == 0 || now - time > IDLE_AFTER_SECONDS
 
 /** The nearest of the eight compass directions. */
 fun compassText(degrees: Double): String = COMPASS[(degrees / 45).roundToInt().mod(COMPASS.size)]
 
 private val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-private const val OLD_AFTER_SECONDS = 120
+
+/** A radio that stands still tells its position every five minutes, and that must be able to arrive a little late. */
+private const val IDLE_AFTER_SECONDS = 6 * 60
+
 private const val METRES_PER_FOOT = 0.3048
 private const val METRES_PER_MILE = 1609.344

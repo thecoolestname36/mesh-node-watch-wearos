@@ -10,8 +10,8 @@ radio over the network. Pairing with a radio over Bluetooth comes next.
 ## What it does
 
 - **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel to zoom
-  and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. A position older than two
-  minutes turns grey and shows its age.
+  and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. Every node
+  shows the age of its position, and one that has not reported for six minutes is drawn faintly.
 - **Nodes**: every node, nearest first, with its distance, battery, signal and hops.
 - **Channels**: whether each channel's key is private and whether your radio shares its location there, with a switch that
   says whether the map and the node list show it.

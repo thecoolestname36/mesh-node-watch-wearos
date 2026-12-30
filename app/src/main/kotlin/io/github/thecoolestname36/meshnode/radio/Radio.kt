@@ -26,36 +26,43 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The connection to one radio. It reads only: nothing here sends anything onto the mesh.
+ * The connection to a radio. It reads only: nothing here sends anything onto the mesh.
  *
- * @param transport opens the way to the radio, once for each session
  * @param fixChannels what [Mesh.fixChannels] was when the app was last open
  * @param refreshEvery how often to ask where the radio is. The radio tells the app about its own GPS only when it also
  *   tells the mesh, which can be minutes apart. Asking for its node list is answered by the radio itself, and the list
  *   starts with its own latest position.
  */
 class Radio(
-    private val transport: () -> RadioTransport,
     fixChannels: Map<Int, Int> = emptyMap(),
     private val refreshEvery: Duration = 10.seconds,
 ) {
     private val state = MutableStateFlow(Mesh(fixChannels = fixChannels))
     val mesh: StateFlow<Mesh> = state.asStateFlow()
 
-    /** Connects and stays connected until it is cancelled. What was read stays in [mesh]. */
-    suspend fun stayConnected() {
+    /**
+     * Connects and stays connected until it is cancelled. What was read stays in [mesh].
+     *
+     * @param transport opens the way to the radio, once for each session
+     */
+    suspend fun stayConnected(transport: () -> RadioTransport) {
         while (true) {
-            session()
+            session(transport())
             delay(RETRY_AFTER)
         }
     }
 
+    /** For another radio: what this one told is not true for that. */
+    fun forget() {
+        state.value = Mesh()
+    }
+
     /** One client of the SDK, which reconnects by itself. Returns when it has given up. */
-    private suspend fun session() = coroutineScope {
+    private suspend fun session(transport: RadioTransport) = coroutineScope {
         val client = RadioClient {
-            transport(transport())
+            transport(transport)
             storage(InMemoryStorageProvider())
-            autoReconnect(maxBackoff = 10.seconds)
+            autoReconnect(initialBackoff = 3.seconds, maxBackoff = 10.seconds, stableAfter = 5.seconds) // a radio needs a moment
             autoSyncTimeOnConnect(false) // the radio keeps its own time
             sessionReceive()
         }

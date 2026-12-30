@@ -9,12 +9,14 @@ These files are copied from [Meshtastic-Android](https://github.com/meshtastic/M
 `3d9875c8c5`), Copyright (c) 2026 Meshtastic LLC, GPL-3.0-or-later. They keep their copyright header, which also says
 what was changed.
 
-| File here (`app/src/.../map/`) | File there (`feature/map/`) |
+| File here (`app/src/.../meshnode/`) | File there |
 | --- | --- |
-| `main`: `KmlReader.kt` | `src/.../kml/KmlReader.kt` |
-| `main`: `KmlModel.kt` | `src/.../kml/KmlModel.kt` |
-| `test`: `GroundOverlayCorners.kt` | `src/.../kml/GroundOverlayCorners.kt` |
-| `test`: `MapFileTest.kt` | `test/.../kml/KmlGroundOverlayTest.kt` |
+| `main`: `map/KmlReader.kt` | `feature/map/src/.../kml/KmlReader.kt` |
+| `main`: `map/KmlModel.kt` | `feature/map/src/.../kml/KmlModel.kt` |
+| `main`: `radio/Pairing.kt` | `core/ble/src@android/.../ble/BondCoordinator.kt` |
+| `main`: `radio/AndroidBond.kt` | `core/ble/src@android/.../ble/AndroidBondPlatform.kt` |
+| `test`: `map/GroundOverlayCorners.kt` | `feature/map/src/.../kml/GroundOverlayCorners.kt` |
+| `test`: `map/MapFileTest.kt` | `feature/map/test/.../kml/KmlGroundOverlayTest.kt` |
 
 ## Trademark
 

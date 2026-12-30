@@ -19,12 +19,12 @@ import kotlin.time.Duration.Companion.seconds
 
 class RadioTest {
     private val fake = FakeRadioTransport(TransportIdentity("fake:test"), autoHandshake = true, nodeNum = 7)
-    private val radio = Radio({ fake }, refreshEvery = 100.milliseconds)
+    private val radio = Radio(refreshEvery = 100.milliseconds)
 
     @Test
     fun `it connects, asks for the list again, and lets go of the radio when cancelled`() = runBlocking {
         withTimeout(20.seconds) {
-            val connection = launch { radio.stayConnected() }
+            val connection = launch { radio.stayConnected { fake } }
             val mesh = radio.mesh.first { it.link == Link.Connected && it.own != null }
             assertEquals(7, mesh.ownNum)
 
@@ -39,7 +39,7 @@ class RadioTest {
     @Test
     fun `nothing is sent onto the mesh`() = runBlocking {
         withTimeout(20.seconds) {
-            val connection = launch { radio.stayConnected() }
+            val connection = launch { radio.stayConnected { fake } }
             radio.mesh.first { it.link == Link.Connected }
             while (nodeListRequests() < 3) delay(20)
             connection.cancelAndJoin()

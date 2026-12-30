@@ -4,11 +4,14 @@ A Wear OS app that is a watch interface for a radio on a mesh network. It works 
 connects straight to the radio and shows where the other nodes are, on a topographic map or on a map picture of your own.
 No phone or server is needed, and the internet only once for each place, to save its map.
 
-This is an early version, and it is being built in steps. The screens work, so far only in a debug build that reads a
-radio over the network. Pairing with a radio over Bluetooth comes next.
+This is an early version, and it is being built in steps. Everything below works in the Wear OS simulator, also pairing
+over Bluetooth with a simulated radio. It has not run on a real watch yet.
 
 ## What it does
 
+- **Choose radio**: the app looks for radios nearby. Pick yours and type the PIN that it shows; you do that only once. To
+  change to another radio later, press "Radio" in the list of nodes. A radio talks to one app at a time over Bluetooth, so
+  disconnect the phone first.
 - **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel or
   pinch to zoom, and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. Every node
   shows the age of its position, and one that has not reported for six minutes is drawn faintly.
@@ -42,7 +45,7 @@ The app runs on Wear OS 4 and newer. It is made for the Galaxy Watch6 Classic, a
 to be updated first when it is new: it was sold with Wear OS 3.
 
 A debug build also installs "Mesh Node (network)", which reads a radio over the network instead of Bluetooth. That is for
-the Wear OS simulator, which has no Bluetooth. Name the radio in `local.properties`:
+the Wear OS simulator, whose Bluetooth does not reach real radios. Name the radio in `local.properties`:
 
 ```properties
 radio.host=192.0.2.10

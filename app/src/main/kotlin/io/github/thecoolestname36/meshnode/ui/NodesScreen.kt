@@ -22,9 +22,17 @@ import io.github.thecoolestname36.meshnode.radio.distanceTo
 import io.github.thecoolestname36.meshnode.radio.nearestFirst
 import io.github.thecoolestname36.meshnode.radio.shown
 
-/** The nodes that the map can show, nearest first, and the way to the channels. */
+/** The nodes that the map can show, nearest first, and the way to the channels and to another radio. */
 @Composable
-fun NodesScreen(mesh: Mesh, hiddenChannels: Set<Int>, now: Int, onOpenNode: (Int) -> Unit, onOpenChannels: () -> Unit) {
+fun NodesScreen(
+    mesh: Mesh,
+    hiddenChannels: Set<Int>,
+    now: Int,
+    radioName: String?,
+    onOpenNode: (Int) -> Unit,
+    onOpenChannels: () -> Unit,
+    onOpenRadio: (() -> Unit)?,
+) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     val nodes = mesh.nearestFirst(mesh.shown(hiddenChannels))
@@ -44,6 +52,17 @@ fun NodesScreen(mesh: Mesh, hiddenChannels: Set<Int>, now: Int, onOpenNode: (Int
                     secondaryLabel = if (off > 0) ({ Text("$off not on the map") }) else null,
                     label = { Text("Channels") },
                 )
+            }
+            if (onOpenRadio != null) {
+                item {
+                    FilledTonalButton(
+                        onClick = onOpenRadio,
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                        transformation = SurfaceTransformation(shape),
+                        secondaryLabel = radioName?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                        label = { Text("Radio") },
+                    )
+                }
             }
             items(nodes, key = { it.num }) { node ->
                 FilledTonalButton(

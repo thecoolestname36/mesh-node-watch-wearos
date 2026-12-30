@@ -7,9 +7,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** What the app remembers about one radio, in one small file on the watch. */
+/** The radio that the user chose, by its Bluetooth address. */
+data class ChosenRadio(val address: String, val name: String)
+
+/** What the app remembers, in one small file on the watch: the chosen radio and what belongs to it. */
 class Settings(private val file: SharedPreferences) {
     private val hidden = MutableStateFlow(file.getStringSet(HIDDEN, null).orEmpty().map(String::toInt).toSet())
+
+    private val chosen = MutableStateFlow(file.getString(ADDRESS, null)?.let { ChosenRadio(it, file.getString(NAME, null).orEmpty()) })
+
+    val radio: StateFlow<ChosenRadio?> = chosen.asStateFlow()
+
+    /** Takes [radio] from now on. The channels of another radio mean nothing for it, so they are forgotten. */
+    fun choose(radio: ChosenRadio) {
+        if (radio.address != chosen.value?.address) {
+            file.edit { clear() }
+            hidden.value = emptySet()
+        }
+        file.edit {
+            putString(ADDRESS, radio.address)
+            putString(NAME, radio.name)
+        }
+        chosen.value = radio
+    }
 
     /** The channels, by index, that are switched off for the map and the node list. */
     val hiddenChannels: StateFlow<Set<Int>> = hidden.asStateFlow()
@@ -30,6 +50,8 @@ class Settings(private val file: SharedPreferences) {
         set(channels) = file.edit { putStringSet(FIX_CHANNELS, channels.map { (node, channel) -> "$node $channel" }.toSet()) }
 
     private companion object {
+        const val ADDRESS = "radioAddress"
+        const val NAME = "radioName"
         const val HIDDEN = "hiddenChannels"
         const val FIX_CHANNELS = "fixChannels"
     }

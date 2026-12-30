@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.thecoolestname36.meshnode.ui
+
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
+import io.github.thecoolestname36.meshnode.radio.Bluetooth
+import io.github.thecoolestname36.meshnode.radio.NearbyRadio
+import io.github.thecoolestname36.meshnode.settings.ChosenRadio
+
+/** Picks a radio and pairs with it. */
+@Composable
+fun RadioScreen(bluetooth: Bluetooth, chosen: ChosenRadio?, onPaired: (ChosenRadio) -> Unit) {
+    var isAllowed by remember { mutableStateOf(bluetooth.isAllowed()) }
+    var isOn by remember { mutableStateOf(bluetooth.isOn()) }
+    LifecycleResumeEffect(Unit) { // both can be changed outside the app
+        isAllowed = bluetooth.isAllowed()
+        isOn = bluetooth.isOn()
+        onPauseOrDispose { }
+    }
+    var picked by remember { mutableStateOf<NearbyRadio?>(null) }
+
+    val radio = picked
+    when {
+        !isAllowed -> AskToAllow(onAnswer = { isAllowed = bluetooth.isAllowed() })
+
+        !isOn -> {
+            val turnOn = rememberLauncherForActivityResult(StartActivityForResult()) { isOn = bluetooth.isOn() }
+            Message("Bluetooth is off", "Turn on") { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+        }
+
+        radio == null -> RadioList(bluetooth, chosen, onPick = { picked = it })
+
+        else -> PairScreen(
+            radio.name,
+            newPairing = { bluetooth.pairing(radio.address) },
+            onPaired = { onPaired(ChosenRadio(radio.address, radio.name)) },
+            onOther = { picked = null },
+        )
+    }
+}
+
+@Composable
+private fun AskToAllow(onAnswer: () -> Unit) {
+    val context = LocalContext.current
+    var refusals by rememberSaveable { mutableIntStateOf(0) }
+    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
+        if (answers.values.any { !it }) refusals++
+        onAnswer()
+    }
+    Message("Mesh Node needs Bluetooth to find your radio", "Allow") {
+        // After two refusals Android no longer asks, and only the settings of the app can change that.
+        if (refusals < 2) {
+            ask.launch(Bluetooth.PERMISSIONS)
+        } else {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }
+    }
+}
+
+@Composable
+private fun RadioList(bluetooth: Bluetooth, chosen: ChosenRadio?, onPick: (NearbyRadio) -> Unit) {
+    val radios by remember { bluetooth.nearby() }.collectAsStateWithLifecycle(emptyList())
+    val list = rememberTransformingLazyColumnState()
+    val shape = rememberTransformationSpec() // rows get smaller towards the round edge
+    ScreenScaffold(list) { padding ->
+        TransformingLazyColumn(state = list, contentPadding = padding) {
+            item {
+                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                    Text(if (radios.isEmpty()) "Looking for radios" else "Choose radio")
+                }
+            }
+            items(radios, key = { it.address }) { radio ->
+                FilledTonalButton(
+                    onClick = { onPick(radio) },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    transformation = SurfaceTransformation(shape),
+                    secondaryLabel = { Text(if (radio.address == chosen?.address) "Your radio" else strengthText(radio.strength)) },
+                    label = { Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+            item {
+                Text(
+                    "A radio that is connected to a phone does not show here.",
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).transformedHeight(this, shape),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+/** A sentence, and a button that does something about it. */
+@Composable
+internal fun Message(text: String, action: String, onAction: () -> Unit) = ScreenScaffold {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, textAlign = TextAlign.Center)
+        Button(onAction) { Text(action) }
+    }
+}
+
+private fun strengthText(dBm: Int?): String = when {
+    dBm == null -> "Paired before"
+    dBm >= -70 -> "Strong signal"
+    dBm >= -85 -> "Fair signal"
+    else -> "Weak signal"
+}

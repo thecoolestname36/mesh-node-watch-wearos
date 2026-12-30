@@ -51,17 +51,28 @@ A radio talks to one app at a time over the network: connecting takes it over fr
 Your own dot comes from the radio's GPS. By default a radio takes a new position only every two minutes, so set its GPS
 update interval to 10 seconds or less if you want the dot to follow you.
 
-## Using your own map
+## Choosing a map
 
-A map is a KMZ file with one picture laid over the ground (in Google Earth: Add > Image Overlay, then save the overlay
-as KMZ). Its place and rotation are used; anything else in the file is ignored. The map is built into the app. Without a
-choice that is [maps/sample.kmz](maps/sample.kmz), a made-up field in the middle of the Atlantic Ocean.
-
-Put your file in `maps/private/`, which Git ignores, and name it in `local.properties`:
+The map is built into the app. Without a choice that is [maps/sample.kmz](maps/sample.kmz), a made-up field in the middle
+of the Atlantic Ocean. Keep your own maps in `maps/private/`, which Git ignores, and name the one to use in
+`local.properties`:
 
 ```properties
-map.file=maps/private/my-field.kmz
+map.file=maps/private/topo.kmz
 ```
+
+**A topographic map** of any place in the United States, with contours, trails, roads and water. This needs Python 3 and
+fetches one mile around the place that you name; `--help` shows the options:
+
+```bash
+tools/topo-map.py 41.3126 -74.0068
+```
+
+It is "USGS Topo" from [The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the
+U.S. Geological Survey, which is in the public domain.
+
+**Your own picture**, as a KMZ file with one picture laid over the ground (in Google Earth: Add > Image Overlay, then save
+the overlay as KMZ). Its place and rotation are used; anything else in the file is ignored.
 
 ## Licence
 

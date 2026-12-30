@@ -1,6 +1,7 @@
 # Builds and tools
 .gradle/
 .kotlin/
+__pycache__/
 .idea/
 build/
 *.iml

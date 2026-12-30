@@ -103,7 +103,10 @@ private fun FieldView(map: FieldMap, mesh: Mesh, others: List<Node>, now: Int, o
     val placement = map.placement
     val farthest = placement.wholePicture(size.minDimension)
     val nearest = size.minDimension / 20 // 20 m, or 66 ft, across
-    var zoom by remember { mutableFloatStateOf((size.minDimension / 150).coerceIn(farthest, maxOf(farthest, nearest))) }
+    // It opens at 150 m, or 490 ft, across, or wider when the picture is too coarse to be read at that size.
+    val pictureScale = (map.picture.width / placement.widthMetres).toFloat()
+    val atFirst = minOf(size.minDimension / 150, 2 * pictureScale)
+    var zoom by remember { mutableFloatStateOf(atFirst.coerceIn(farthest, maxOf(farthest, nearest))) }
 
     val own = mesh.own
     val ownPoint = own?.fix?.let { placement.toField(it.place) }

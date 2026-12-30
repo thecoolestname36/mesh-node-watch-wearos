@@ -4,6 +4,8 @@ package io.github.thecoolestname36.meshnode.radio
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
@@ -19,6 +21,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.meshtastic.proto.FromRadio
 import org.meshtastic.sdk.ChannelIndex
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.InMemoryStorageProvider
@@ -38,11 +41,13 @@ import org.meshtastic.sdk.SendState
  * @param refreshEvery how often to ask where the radio is. The radio tells the app about its own GPS only when it also
  *   tells the mesh, which can be minutes apart. Asking for its node list is answered by the radio itself, and the list
  *   starts with its own latest position.
+ * @param stallsAfter how long the radio may keep the app waiting for its settings or its nodes while it connects
  */
 class Radio(
     private val messages: Messages,
     fixChannels: Map<Int, Int> = emptyMap(),
     private val refreshEvery: Duration = 10.seconds,
+    private val stallsAfter: Duration = 10.seconds,
 ) {
     private val state = MutableStateFlow(Mesh(fixChannels = fixChannels))
     val mesh: StateFlow<Mesh> = state.asStateFlow()
@@ -58,8 +63,8 @@ class Radio(
      */
     suspend fun stayConnected(transport: () -> RadioTransport) {
         while (true) {
-            session(transport())
-            delay(RETRY_AFTER)
+            val hasStalled = session(transport())
+            if (!hasStalled) delay(RETRY_AFTER)
         }
     }
 
@@ -96,8 +101,8 @@ class Radio(
         }
     }
 
-    /** One client of the SDK, which reconnects by itself. Returns when it has given up. */
-    private suspend fun session(transport: RadioTransport) = coroutineScope {
+    /** One client of the SDK, which reconnects by itself. Returns when it has given up, with true when that was a stall. */
+    private suspend fun session(transport: RadioTransport): Boolean = coroutineScope {
         val client = RadioClient {
             transport(transport)
             storage(InMemoryStorageProvider())
@@ -105,13 +110,25 @@ class Radio(
             autoSyncTimeOnConnect(false) // the radio keeps its own time
             sessionReceive()
         }
+        val hasStalled = CompletableDeferred<Boolean>()
         try {
             follow(client)
             open = client to this
-            client.connect()
-            client.connection.first { it is ConnectionState.Failed || it is ConnectionState.Disconnected }
-        } catch (_: MeshtasticException) {
-            // Given up; the caller tries again.
+            launch {
+                client.awaitStall()
+                hasStalled.complete(true)
+            }
+            launch {
+                try {
+                    client.connect()
+                    client.connection.first { it is ConnectionState.Failed || it is ConnectionState.Disconnected }
+                } catch (_: MeshtasticException) {
+                    // Given up; the caller tries again.
+                } finally {
+                    hasStalled.complete(false) // whichever way it ended: the SDK does not always say so with an error
+                }
+            }
+            hasStalled.await()
         } finally {
             open = null
             coroutineContext.job.cancelChildren()
@@ -119,6 +136,31 @@ class Radio(
             withContext(NonCancellable) { withTimeoutOrNull(10.seconds) { client.disconnect() } }
             state.update { it.copy(link = Link.NotConnected) }
         }
+    }
+
+    /**
+     * Returns when the radio leaves the app waiting while it connects.
+     *
+     * It happens that a radio hands over its settings and then never answers the question for its nodes, while it goes on
+     * passing messages. The SDK takes those for progress and waits for up to ten minutes.
+     */
+    private suspend fun RadioClient.awaitStall() = coroutineScope {
+        var lastAnswer = TimeSource.Monotonic.markNow()
+        var hasToldAll = false
+        val answers = launch {
+            fromRadio.collect {
+                if (it.isAnswer()) lastAnswer = TimeSource.Monotonic.markNow()
+                if (it.config_complete_id == NODES_ONLY) hasToldAll = true // what the SDK does after that has its own limit
+            }
+        }
+        while (hasToldAll || lastAnswer.elapsedNow() < stallsAfter) {
+            if (connection.value !is ConnectionState.Configuring) {
+                lastAnswer = TimeSource.Monotonic.markNow()
+                hasToldAll = false
+            }
+            delay(stallsAfter / 20)
+        }
+        answers.cancel()
     }
 
     private fun CoroutineScope.follow(client: RadioClient) {
@@ -140,6 +182,10 @@ class Radio(
     }
 }
 
+/** Whether this belongs to what a radio tells an app that connects, and not to its daily traffic. */
+private fun FromRadio.isAnswer() = my_info != null || node_info != null || config != null || moduleConfig != null || channel != null ||
+    metadata != null || fileInfo != null || deviceuiConfig != null || config_complete_id != null
+
 private fun ConnectionState.toLink() = when (this) {
     is ConnectionState.Connected -> Link.Connected
 
@@ -151,6 +197,9 @@ private fun ConnectionState.toLink() = when (this) {
 }
 
 private val RETRY_AFTER = 10.seconds
+
+/** The number with which the SDK asks for the nodes, and with which the radio ends that answer. */
+private const val NODES_ONLY = 69421
 
 /** The radio said that it did not transmit the packet at all. */
 private val REFUSED = setOf(SendFailure.RateLimited, SendFailure.DutyCycleLimit)

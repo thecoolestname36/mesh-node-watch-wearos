@@ -8,14 +8,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.encodeUtf8
+import org.meshtastic.proto.AdminMessage
 import org.meshtastic.proto.Data
+import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.MeshPacket
+import org.meshtastic.proto.MyNodeInfo
+import org.meshtastic.proto.NodeInfo
 import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.ToRadio
+import org.meshtastic.proto.User
 import org.meshtastic.sdk.NodeId
 import org.meshtastic.sdk.TransportIdentity
 import org.meshtastic.sdk.testing.FakeRadioTransport
+import org.meshtastic.sdk.testing.toFrame
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -129,6 +135,46 @@ class RadioTest {
         }
     }
 
+    @Test
+    fun `a radio that forgets to tell its nodes is asked again, although it goes on passing messages`() = runBlocking {
+        withTimeout(20.seconds) {
+            val forgetful = FakeRadioTransport(TransportIdentity("fake:forgetful"))
+            fun answer(build: FromRadio.Builder.() -> Unit) = forgetful.injectFrame(FromRadio.Builder().apply(build).build().toFrame())
+            val radio = Radio(messages, stallsAfter = 400.milliseconds)
+            val connection = launch { radio.stayConnected { forgetful } }
+            val radioSide = launch {
+                var answered = 0
+                var listRequests = 0
+                while (true) {
+                    val asked = sent(forgetful)
+                    asked.drop(answered).forEach { request ->
+                        // The last question of the SDK, for the name of the radio.
+                        request.packet?.let { forgetful.injectAdminResponse(it.id, AdminMessage.Builder().also { m -> m.get_owner_response = User.Builder().build() }.build()) }
+                        when (request.want_config_id) {
+                            SETTINGS_ONLY -> {
+                                answer { my_info = MyNodeInfo.Builder().also { it.my_node_num = 7 }.build() }
+                                answer { config_complete_id = SETTINGS_ONLY }
+                            }
+
+                            NODES_ONLY -> if (++listRequests > 1) {
+                                answer { node_info = NodeInfo.Builder().also { it.num = 7 }.build() }
+                                answer { config_complete_id = NODES_ONLY }
+                            }
+                        }
+                    }
+                    answered = asked.size
+                    if (listRequests == 1) forgetful.injectPacket(textPacket(id = answered, from = 9, channel = 0, "chatter"))
+                    delay(50)
+                }
+            }
+
+            assertEquals(7, radio.mesh.first { it.link == Link.Connected && it.own != null }.ownNum)
+            assertEquals(2, sent(forgetful).count { it.want_config_id == SETTINGS_ONLY }, "one new start was enough")
+            radioSide.cancelAndJoin()
+            connection.cancelAndJoin()
+        }
+    }
+
     private fun textPacket(id: Int, from: Int, channel: Int, text: String) = MeshPacket.Builder().also {
         it.id = id
         it.from = from
@@ -141,12 +187,13 @@ class RadioTest {
         }.build()
     }.build()
 
-    private fun sent() = fake.outboundFrames().map { ToRadio.ADAPTER.decode(it.bytes.substring(FRAME_HEADER)) }
+    private fun sent(to: FakeRadioTransport = fake) = to.outboundFrames().map { ToRadio.ADAPTER.decode(it.bytes.substring(FRAME_HEADER)) }
 
     private fun nodeListRequests() = sent().count { it.want_config_id == NODES_ONLY }
 
     private companion object {
         const val FRAME_HEADER = 4
+        const val SETTINGS_ONLY = 69420
         const val NODES_ONLY = 69421
     }
 }

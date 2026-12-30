@@ -1,0 +1,58 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+/** What belongs to this machine only; see README.md. */
+val local = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+android {
+    namespace = "io.github.thecoolestname36.meshnode"
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        applicationId = "io.github.thecoolestname36.meshnode"
+        minSdk = 33 // Wear OS 4
+        targetSdk = 36 // Wear OS 6: the app stays visible when the screen dims
+        versionCode = 1
+        versionName = "0.1"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+}
+
+/** Puts the chosen map into the app as `map.kmz`. */
+abstract class CopyMap : DefaultTask() {
+    @get:InputFile
+    abstract val map: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        map.get().asFile.copyTo(assets.file("map.kmz").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val copyMap = tasks.register<CopyMap>("copy${variant.name.replaceFirstChar(Char::uppercase)}Map") {
+        map = rootProject.file(local.getProperty("map.file") ?: "maps/sample.kmz")
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(copyMap, CopyMap::assets)
+}
+
+dependencies {
+    implementation(libs.activity.compose)
+    implementation(libs.wear.compose.material3)
+    implementation(libs.xmlutil.core)
+
+    testImplementation(libs.kotlin.test.junit)
+}

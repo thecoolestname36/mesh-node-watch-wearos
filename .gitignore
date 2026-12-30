@@ -1,0 +1,16 @@
+# Builds and tools
+.gradle/
+.kotlin/
+.idea/
+build/
+*.iml
+
+# This machine and this radio: SDK path, test radio address, chosen map
+local.properties
+
+# Maps that are not ours to share
+maps/private/
+
+# Signing keys
+*.jks
+*.keystore

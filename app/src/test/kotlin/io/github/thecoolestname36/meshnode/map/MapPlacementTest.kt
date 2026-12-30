@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.map
 
+import org.meshtastic.sdk.LatLng
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals

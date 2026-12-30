@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.map
 
+import org.meshtastic.sdk.LatLng
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-
-/** A place on the earth, in degrees. */
-data class LatLng(val latitude: Double, val longitude: Double)
 
 /** A place on the field, in metres east and north of the middle of the map picture. */
 data class FieldPoint(val east: Double, val north: Double)

@@ -4,21 +4,40 @@ package io.github.thecoolestname36.meshnode
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import io.github.thecoolestname36.meshnode.radio.Radio
+import io.github.thecoolestname36.meshnode.ui.MeshList
+import kotlinx.coroutines.launch
+import org.meshtastic.sdk.RadioTransport
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+
+    /** The way to the chosen radio, or null when none is chosen. */
+    protected open fun transport(): RadioTransport? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val radio = transport()?.let { transport -> Radio({ transport }) }
+        if (radio != null) {
+            // Connected only while the app can be seen.
+            lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { radio.stayConnected() } }
+        }
         setContent {
             MaterialTheme {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.app_name))
+                AppScaffold {
+                    if (radio == null) {
+                        Text("No radio chosen")
+                    } else {
+                        val mesh by radio.mesh.collectAsStateWithLifecycle()
+                        MeshList(mesh)
+                    }
                 }
             }
         }

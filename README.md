@@ -4,8 +4,8 @@ A Wear OS app that is a watch interface for a radio on a mesh network. It works 
 connects straight to the radio and shows where the other nodes are, on a map picture of your own. No phone, internet
 connection or server is needed.
 
-This is an early version, and it is being built in steps. So far it can read a map file and work out where a position
-lies on it; the screens and the radio connection come next.
+This is an early version, and it is being built in steps. So far it can read a map file, and a debug build can read a
+radio over the network and list its nodes and channels; the map screen and Bluetooth come next.
 
 ## What version 1 will do
 
@@ -31,6 +31,20 @@ sdk.dir=/home/you/Android/Sdk
 ```
 
 The app runs on Wear OS 4 and newer.
+
+A debug build also installs "Mesh Node (network)", which reads a radio over the network instead of Bluetooth. That is for
+the Wear OS simulator, which has no Bluetooth. Name the radio in `local.properties`:
+
+```properties
+radio.host=192.0.2.10
+```
+
+A radio talks to one app at a time over the network: connecting takes it over from any other.
+
+## Setting up the radio
+
+Your own dot comes from the radio's GPS. By default a radio takes a new position only every two minutes, so set its GPS
+update interval to 10 seconds or less if you want the dot to follow you.
 
 ## Using your own map
 

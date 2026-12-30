@@ -9,8 +9,8 @@ radio over the network. Pairing with a radio over Bluetooth comes next.
 
 ## What it does
 
-- **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel to zoom
-  and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. Every node
+- **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel or
+  pinch to zoom, and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. Every node
   shows the age of its position, and one that has not reported for six minutes is drawn faintly.
 - **Save map**: when there is no map of where you are, the app asks whether to save one. It fetches a detailed map of about
   two miles, and two rougher ones around it. To prepare for another place, zoom out, drag to it and press "Save map" there.
@@ -38,7 +38,8 @@ sdk.dir=/home/you/Android/Sdk
 ./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The app runs on Wear OS 4 and newer.
+The app runs on Wear OS 4 and newer. It is made for the Galaxy Watch6 Classic, and for the Galaxy Watch5 (44 mm), which has
+to be updated first when it is new: it was sold with Wear OS 3.
 
 A debug build also installs "Mesh Node (network)", which reads a radio over the network instead of Bluetooth. That is for
 the Wear OS simulator, which has no Bluetooth. Name the radio in `local.properties`:

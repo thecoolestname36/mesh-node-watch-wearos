@@ -5,7 +5,12 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +39,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.semantics.contentDescription
@@ -68,11 +74,12 @@ import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Node
 import io.github.thecoolestname36.meshnode.radio.shown
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Where everybody is. The bezel zooms and a finger moves the map. */
+/** Where everybody is. The bezel or two fingers zoom, and one finger moves the map. */
 @Composable
 fun MapScreen(
     state: MapState,
@@ -98,7 +105,7 @@ fun MapScreen(
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
             if (centre != null && state != MapState.Loading) {
-                FieldView(field, saved, sheets, centre, onCentre = { chosen = it }, mesh, mesh.shown(hiddenChannels), now, onOpenNode)
+                FieldView(field, saved, sheets, centre, follows = chosen == null, onCentre = { chosen = it }, mesh, mesh.shown(hiddenChannels), now, onOpenNode)
             }
             val line = when {
                 saving == Saving.Busy -> "Saving map"
@@ -159,6 +166,7 @@ private fun FieldView(
     saved: SavedMaps,
     sheets: Set<TopoSheet>,
     centre: WorldPoint,
+    follows: Boolean,
     onCentre: (WorldPoint?) -> Unit,
     mesh: Mesh,
     others: List<Node>,
@@ -171,6 +179,10 @@ private fun FieldView(
     var zoomed by rememberSaveable { mutableStateOf<Double?>(null) }
     val zoom = zoomed ?: minOf(size.minDimension / 150.0, 2 * finest / centre.groundScale)
     val view = Viewport(centre, zoom * centre.groundScale, size)
+    fun zoomTo(pixelsPerMetre: Double) {
+        val across = size.minDimension.toDouble()
+        zoomed = pixelsPerMetre.coerceIn(across / FARTHEST, across / NEAREST)
+    }
 
     val toDraw = view.sheetsToDraw(sheets)
     val pictures = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
@@ -196,7 +208,7 @@ private fun FieldView(
 
     val latestView by rememberUpdatedState(view)
     val latestDots by rememberUpdatedState(dots)
-    val latestZoom by rememberUpdatedState(zoom)
+    val latestFollows by rememberUpdatedState(follows)
     val text = rememberTextMeasurer(cacheSize = 64)
 
     Canvas(
@@ -205,16 +217,17 @@ private fun FieldView(
             .semantics { contentDescription = "Map with ${dots.size} nodes" }
             .onRotaryScrollEvent {
                 // Clockwise, which moves a list down, makes the map larger.
-                val across = size.minDimension.toDouble()
-                zoomed = (latestZoom * exp(it.verticalScrollPixels / ZOOM_PIXELS)).coerceIn(across / FARTHEST, across / NEAREST)
+                zoomTo(latestView.scale * exp(it.verticalScrollPixels / ZOOM_PIXELS) / latestView.centre.groundScale)
                 true
             }
             .requestFocusOnHierarchyActive()
             .focusable()
             .pointerInput(Unit) {
-                detectDragGestures { change, by ->
-                    change.consume()
-                    onCentre(latestView.dragged(by))
+                detectMoves { from, to, times, fingers ->
+                    val now = latestView.moved(from, to, times.toDouble())
+                    if (times != 1f) zoomTo(now.scale / now.centre.groundScale)
+                    // Two fingers only zoom while the map follows the own dot, so that it goes on doing that.
+                    if (fingers == 1 || !latestFollows) onCentre(now.centre)
                 }
             }
             .pointerInput(Unit) {
@@ -235,6 +248,30 @@ private fun FieldView(
         dots.forEach { drawName(it, view.toScreen(it.at), text) }
         dots.forEach { drawDot(it, view.toScreen(it.at)) }
     }
+}
+
+/** Tells of every move of one or more fingers: where their middle came from and went to, and how much further apart they are. */
+private suspend fun PointerInputScope.detectMoves(onMove: (from: Offset, to: Offset, times: Float, fingers: Int) -> Unit) = awaitEachGesture {
+    awaitFirstDown(requireUnconsumed = false)
+    var isMove = false
+    var moved = Offset.Zero
+    var spread = 0f
+    do {
+        val event = awaitPointerEvent()
+        val by = event.calculatePan()
+        val times = event.calculateZoom()
+        if (!isMove) {
+            // A finger is never quite still, so a tap becomes a move only after a little way.
+            moved += by
+            spread += abs(times - 1) * event.calculateCentroidSize(useCurrent = false)
+            isMove = moved.getDistance() > viewConfiguration.touchSlop || spread > viewConfiguration.touchSlop
+        }
+        val to = event.calculateCentroid()
+        if (isMove && to != Offset.Unspecified) {
+            if (by != Offset.Zero || times != 1f) onMove(to - by, to, times, event.changes.count { it.pressed })
+            event.changes.forEach { it.consume() }
+        }
+    } while (event.changes.any { it.pressed })
 }
 
 private fun DrawScope.drawPicture(map: PlacedPicture, view: Viewport) {

@@ -23,6 +23,16 @@ class ViewportTest {
         val finger = view.toScreen(place)
         val by = Offset(30f, -12f)
 
-        assertEquals(finger + by, view.copy(centre = view.dragged(by)).toScreen(place))
+        assertEquals(finger + by, view.moved(finger, finger + by).toScreen(place))
+    }
+
+    @Test
+    fun `what is between two fingers stays there while they zoom`() {
+        val place = WorldPoint(90.0, 70.0)
+        val before = view.toScreen(place)
+        val after = view.moved(before, before + Offset(8f, 4f), times = 2.5)
+
+        assertEquals(5.0, after.scale)
+        assertEquals(before + Offset(8f, 4f), after.toScreen(place))
     }
 }

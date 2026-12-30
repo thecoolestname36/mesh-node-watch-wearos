@@ -17,6 +17,11 @@ data class Viewport(val centre: WorldPoint, val scale: Double, val size: Size) {
         north = centre.north - (at.y - size.height / 2) / scale,
     )
 
-    /** The new centre when the map is dragged by [pixels]. */
-    fun dragged(pixels: Offset) = toWorld(Offset(size.width / 2, size.height / 2) - pixels)
+    /** The view after the place under [from] was moved to [to], with the map drawn [times] as large. */
+    fun moved(from: Offset, to: Offset, times: Double = 1.0): Viewport {
+        val held = toWorld(from)
+        val larger = copy(scale = scale * times)
+        val under = larger.toWorld(to)
+        return larger.copy(centre = WorldPoint(centre.east + held.east - under.east, centre.north + held.north - under.north))
+    }
 }

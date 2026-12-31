@@ -2,7 +2,7 @@
 # Builds a release of the app, checks and signs it, and (after a confirm) hands it to the testers on Google Play.
 #
 #   scripts/release.sh                      build, check, upload to the internal testing track (asks first)
-#   scripts/release.sh --tag 0.2            cut release/v0.2 at HEAD first (v and release/ prefixes optional)
+#   scripts/release.sh --tag 0.2            make it release/v0.2, a tag at HEAD (v and release/ prefixes optional)
 #   scripts/release.sh --push               push the branch and its release tag to origin before uploading. The repository is
 #                                           public: search the whole history for private things before that, see AGENTS.md
 #   scripts/release.sh --build-only         build, check and sign only (upload build/release/*.aab by hand)
@@ -14,6 +14,8 @@
 #   scripts/release.sh --yes                do not ask before uploading
 #
 # The store gets tags only: HEAD must be exactly a release/v* tag on GitHub's main, with nothing uncommitted.
+# The tag is made and pushed only after the tests, the build and the checks, and after the question: a version is not used up by a
+# release that did not work out.
 # The whole release in one command, once the work is committed:
 #   scripts/release.sh --tag 0.2 --push
 #
@@ -79,42 +81,57 @@ if [ -n "$keystore" ]; then
 fi
 
 # Git state: what is being released.
+head="$(git rev-parse HEAD)"
 commit="$(git rev-parse --short HEAD)"
 git_branch="$(git rev-parse --abbrev-ref HEAD)"
 dirty=0
 [ -z "$(git status --porcelain)" ] || dirty=1
+tag="$(git tag --points-at HEAD --list 'release/v*')"
 
 # --tag: a tag already at HEAD is left alone, so re-running after a failed upload is harmless; one pointing elsewhere is a
 # mistake worth stopping for.
 if [ -n "$want_tag" ]; then
-  echo "== Tag"
   [ "$dirty" -eq 0 ] || fail "refusing to tag with uncommitted changes: the tag would not describe what is released"
   normalised="${want_tag#release/}"; normalised="${normalised#v}"
   [[ "$normalised" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail "a version looks like 0.2 or 0.2.1"
   want="release/v$normalised"
   existing="$(git rev-parse -q --verify "refs/tags/$want^{commit}" 2> /dev/null || true)"
-  if [ -n "$existing" ]; then
-    [ "$existing" = "$(git rev-parse HEAD)" ] || fail "$want already exists at $(git rev-parse --short "$existing"), not HEAD ($commit)"
-    echo "   $want is already at HEAD"
-  else
-    git tag "$want" || fail "could not create $want"
-    echo "   $want created at $commit"
-  fi
+  [ -z "$existing" ] || [ "$existing" = "$head" ] || fail "$want already exists at $(git rev-parse --short "$existing"), not HEAD ($commit)"
+  [ -z "$tag" ] || [ "$tag" = "$want" ] || fail "HEAD ($commit) already has another release tag: ${tag//$'\n'/, }"
+  tag="$want"
 fi
-tag="$(git tag --points-at HEAD --list 'release/v*' --sort=-v:refname | head -n 1)"
+[[ "$tag" != *$'\n'* ]] || fail "HEAD ($commit) has more than one release tag: ${tag//$'\n'/, }"
 
-if [ "$push" -eq 1 ]; then
-  echo "== Push"
-  git push origin "$git_branch" ${tag:+"$tag"} || fail "could not push $git_branch${tag:+ and $tag} to origin"
-  echo "   pushed $git_branch${tag:+ and $tag}"
-fi
+# The commit that the tag names on GitHub, or nothing. For an annotated tag that is the second line, the one with ^{}.
+public_tag() { git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | tail -n 1 | cut -f 1; }
+check_public() {
+  local public
+  git fetch --quiet origin main || fail "could not fetch main from GitHub"
+  public="$(public_tag)" || fail "could not ask GitHub for its tags"
+  git merge-base --is-ancestor "$head" origin/main && [ "$public" = "$head" ] \
+    || fail "$tag at $commit is not on GitHub's main: push it first (--push)"
+}
 
 if [ "$deploy" -eq 1 ]; then
   [ -n "$tag" ] || fail "HEAD ($commit) is not a release/v* tag: tag the release (--tag 0.2)"
   [ "$dirty" -eq 0 ] || fail "a tagged release is built from the tag alone: commit or stash the changes"
-  git fetch --quiet origin main || fail "could not fetch main from GitHub"
-  git merge-base --is-ancestor HEAD origin/main && git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null \
-    || fail "$tag is not on GitHub's main: push it first (--push, or git push origin main $tag)"
+fi
+if [ "$push" -eq 1 ]; then
+  [ "$dirty" -eq 0 ] || fail "refusing to push with uncommitted changes: what is tested would not be what is pushed"
+  [ "$git_branch" != HEAD ] || fail "HEAD is on no branch, so there is none to push"
+fi
+if [ -n "$tag" ] && [ $((deploy + push)) -gt 0 ]; then
+  public="$(public_tag)" || fail "could not ask GitHub for its tags"
+  [ -z "$public" ] || [ "$public" = "$head" ] || fail "$tag is another commit on GitHub (${public:0:7}), not HEAD ($commit)"
+fi
+if [ "$deploy" -eq 1 ]; then
+  if [ "$push" -eq 1 ]; then
+    [ "$git_branch" = main ] || fail "testers get what is on main, and this is $git_branch"
+    git fetch --quiet origin main || fail "could not fetch main from GitHub"
+    git merge-base --is-ancestor origin/main "$head" || fail "GitHub's main has commits that are not in HEAD ($commit)"
+  else
+    check_public
+  fi
 fi
 
 # Google Play wants a number that grows with each upload: 0.2 is 200, 0.2.1 is 201, 1.0 is 10000.
@@ -162,13 +179,30 @@ echo "   signed   $([ -n "$keystore" ] && echo 'with the upload key' || echo 'no
 echo "   size     $(($(stat -c %s "$bundle") / 1024)) KB"
 echo "   notes    ${notes//$'\n'/$'\n'            }"
 
-[ "$deploy" -eq 1 ] || { echo "Built and checked; not uploaded (--build-only)."; exit 0; }
+# Both by the commit that was built: HEAD may have moved on meanwhile. Either the branch and the tag reach GitHub, or neither does.
+tag_and_push() {
+  if [ -n "$tag" ] && ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+    git tag "$tag" "$head" || fail "could not create $tag"
+    echo "   $tag created at $commit"
+  fi
+  [ "$push" -eq 1 ] || return 0
+  git push --atomic origin "$head:refs/heads/$git_branch" ${tag:+"refs/tags/$tag"} || fail "could not push $git_branch${tag:+ and $tag} to origin"
+  echo "   pushed $git_branch${tag:+ and $tag}"
+}
+
+if [ "$deploy" -ne 1 ]; then
+  tag_and_push
+  echo "Built and checked; not uploaded (--build-only)."
+  exit 0
+fi
 
 echo "== Upload"
 if [ "$yes" -ne 1 ]; then
-  read -r -p "Upload $tag $commit to Google Play, track '$track'$([ "$status" = completed ] || echo ', as a draft')? [y/N] " answer || true
+  read -r -p "$([ "$push" -eq 1 ] && echo "Push $git_branch and $tag to GitHub, and upload" || echo Upload) $tag $commit to Google Play, track '$track'$([ "$status" = completed ] || echo ', as a draft')? [y/N] " answer || true
   case "$answer" in y|Y|yes) ;; *) echo "Not uploaded."; exit 1 ;; esac
 fi
+tag_and_push
+check_public
 
 # Signs in as the service account: a statement signed with its key gives a token for some minutes. Neither shows in the list of processes.
 base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }

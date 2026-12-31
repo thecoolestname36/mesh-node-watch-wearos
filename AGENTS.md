@@ -121,6 +121,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 
 **Android**
 - Android cuts the network, but not Bluetooth, of an app that another screen covers. Over TCP the connection drops while writing.
+- The window closes on a swipe to the right, and sometimes takes a drag of the map for one (8 of 60 on Wear OS 6). `FieldView`
+  therefore claims every touch at its start. Do not turn `windowSwipeToDismiss` off instead: swiping back then fails everywhere.
 - Pairing: the receiver for the PIN has to be registered before `createBond()`. A radio waits 30 seconds for the PIN.
 
 **Maps**

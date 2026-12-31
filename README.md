@@ -66,6 +66,7 @@ phone, server or account is needed.
 | Hide a channel from the map | "Nodes", "Channels" |
 | Change to another radio | "Nodes", "Radio" |
 | Go back one screen | Swipe to the right |
+| Leave the app | Press the watch's button. A swipe on the map moves the map and never closes the app |
 
 You always see a message once more before it is sent. Afterwards it says what became of it:
 

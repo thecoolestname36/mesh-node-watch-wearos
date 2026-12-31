@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -217,6 +218,7 @@ private fun FieldView(
     val latestDots by rememberUpdatedState(dots)
     val latestFollows by rememberUpdatedState(follows)
     val text = rememberTextMeasurer(cacheSize = 64)
+    val window = LocalView.current
 
     Canvas(
         Modifier
@@ -229,6 +231,14 @@ private fun FieldView(
             }
             .requestFocusOnHierarchyActive()
             .focusable()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    // Android closes the app on a swipe to the right, and now and then sees one in a drag of the map before
+                    // the map does. So a touch belongs to the map from its start. The watch's button leaves the app.
+                    awaitFirstDown(requireUnconsumed = false)
+                    window.parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
             .pointerInput(Unit) {
                 detectMoves { from, to, times, fingers ->
                     val now = latestView.moved(from, to, times.toDouble())

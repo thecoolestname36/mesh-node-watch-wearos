@@ -94,6 +94,8 @@ Tap one of the last three to send it again. The app never does that by itself.
 ## Good to know
 
 - **Messages reach only one app.** What your watch receives does not show up on your phone, and the other way around.
+- **What you type on the radio itself** shows on the watch too, when you write to a channel. Direct messages do not: the radio
+  hands them over encrypted.
 - **There are no alerts while the app is closed.** It is connected only while it is open.
 - **Direct messages are private.** They are encrypted for the person you write to. When your radio does not know that person's key
   yet, the app tells you and does not send anything.

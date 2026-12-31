@@ -138,8 +138,14 @@ class MessagesTest {
         assertEquals(Message(1, Chat.With(9), from = 9, "Hi", time = 50), packet(to = 7).textMessage(ownNum = 7, now = 50))
         assertEquals("Reacted Hi", packet(emoji = 1).textMessage(ownNum = 7, now = 50)?.text)
         assertNull(packet(to = 8).textMessage(ownNum = 7, now = 50), "for somebody else")
-        assertNull(packet(from = 7).textMessage(ownNum = 7, now = 50), "our own")
         assertNull(packet(port = PortNum.POSITION_APP).textMessage(ownNum = 7, now = 50))
+    }
+
+    @Test
+    fun `what was written on the radio itself is ours, and not new`() {
+        val ours = Message(1, Chat.InChannel(2), from = 7, "Hi", time = 50, Delivery.Sent, isRead = true)
+        assertEquals(ours, packet(from = 7).textMessage(ownNum = 7, now = 50))
+        assertEquals(ours.copy(chat = Chat.With(8)), packet(from = 7, to = 8).textMessage(ownNum = 7, now = 50))
     }
 
     @Test

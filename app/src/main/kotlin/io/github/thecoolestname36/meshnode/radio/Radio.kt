@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.QueueStatus
+import org.meshtastic.proto.Routing
 import org.meshtastic.sdk.ChannelIndex
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.InMemoryStorageProvider
@@ -132,7 +133,8 @@ class Radio(
         when {
             isFromReceiver -> messages.setDelivery(message.id, if (report.isAck) Delivery.Delivered else Delivery.Refused)
             report.isAck -> messages.setDelivery(message.id, Delivery.Heard)
-            // What our own radio could not do comes in follow.
+            // What else our radio could not do comes in follow. But nobody follows a text that was written on the radio itself.
+            report.error == Routing.Error.MAX_RETRANSMIT -> messages.setDelivery(message.id, Delivery.Unconfirmed)
         }
     }
 

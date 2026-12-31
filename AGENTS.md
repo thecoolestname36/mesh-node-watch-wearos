@@ -118,6 +118,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
   probably in the Wi-Fi code of the hardware; whether it happens over Bluetooth is not known.
 - After the node list the SDK asks the radio one more question that can take ten seconds. That is no stall.
 - `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
+- A radio hands the app a copy of what is typed on the radio itself (canned messages, `ccToPhone` in the firmware), after encrypting
+  it. It can decrypt a channel's again, but not a direct message, which therefore never shows.
 - `SendState.Sent` comes as soon as the SDK has written a message. Whether the radio took it says `queue_status` in `fromRadio`.
 - After a repeated packet the SDK is done with a direct message and no longer tells that its receiver refused it. That, too, comes
   as a `MeshEvent.RoutingReport`.

@@ -294,6 +294,39 @@ class RadioTest {
     }
 
     @Test
+    fun `what was written on the radio itself shows with what became of it, and does not go out again`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            fake.injectPacket(textPacket(id = 31, from = 7, channel = 1, "From the radio"))
+            fake.injectPacket(textPacket(id = 32, from = 7, channel = 1, "Nobody there"))
+            messages.list.first { all -> all.size == 2 && all.all { it.delivery == Delivery.Sent && it.isRead } }
+
+            fake.injectRoutingAck(31)
+            fake.injectRoutingError(32, Routing.Error.MAX_RETRANSMIT)
+            messages.list.first { all -> all.map { it.delivery } == listOf(Delivery.Heard, Delivery.Unconfirmed) }
+            connection.cancelAndJoin()
+            assertEquals(0, texts().size)
+        }
+    }
+
+    @Test
+    fun `a text that the app sent is not there twice should the radio hand it back`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            radio.send(Chat.InChannel(1), "On my way")
+            val id = messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single().id
+            fake.injectRoutingAck(id)
+            messages.list.first { it.single().delivery == Delivery.Heard }
+            fake.injectPacket(textPacket(id, from = 7, channel = 1, "On my way"))
+            delay(200)
+            connection.cancelAndJoin()
+            assertEquals(listOf(Delivery.Heard), messages.list.value.map { it.delivery })
+        }
+    }
+
+    @Test
     fun `a direct message is private, and counts as delivered only when its receiver says so`() = runBlocking {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }

@@ -32,7 +32,7 @@ data class Message(
     val isRead: Boolean = false,
 )
 
-/** What became of a message. All but [Received] are for our own. */
+/** What became of a message. All but [Received] are for our own, also for those written on the radio itself. */
 enum class Delivery {
     Received,
 
@@ -171,13 +171,18 @@ fun Mesh.chats(messages: List<Message>): List<Chat> {
     return inUse + (chats.filterIsInstance<Chat.InChannel>() - inUse.toSet()).sortedBy { it.index } + chats.filterIsInstance<Chat.With>()
 }
 
-/** The text that somebody else wrote to a whole channel or to us alone, or null when this is something else. */
+/**
+ * The text that somebody else wrote to a whole channel or to us alone, or that was written on our radio itself, or null when
+ * this is something else.
+ */
 fun MeshPacket.textMessage(ownNum: Int?, now: Int): Message? {
     val data = decoded ?: return null
-    if (data.portnum != PortNum.TEXT_MESSAGE_APP || from == ownNum) return null
-    val chat = when (to) {
-        NodeId.BROADCAST.raw -> Chat.InChannel(channel)
-        ownNum -> Chat.With(from)
+    if (data.portnum != PortNum.TEXT_MESSAGE_APP) return null
+    val isOwn = from == ownNum
+    val chat = when {
+        to == NodeId.BROADCAST.raw -> Chat.InChannel(channel)
+        isOwn -> Chat.With(to)
+        to == ownNum -> Chat.With(from)
         else -> return null
     }
     val text = data.payload.utf8()
@@ -187,6 +192,8 @@ fun MeshPacket.textMessage(ownNum: Int?, now: Int): Message? {
         from = from,
         text = if (data.emoji != 0) "Reacted $text" else text,
         time = rx_time?.takeIf { it != 0 } ?: now,
+        delivery = if (isOwn) Delivery.Sent else Delivery.Received,
+        isRead = isOwn,
     )
 }
 

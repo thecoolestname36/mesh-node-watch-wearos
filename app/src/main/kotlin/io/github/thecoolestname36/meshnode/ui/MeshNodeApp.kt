@@ -31,11 +31,12 @@ import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 /** The map, and what opens from it. */
 @Composable
 fun MeshNodeApp(
-    readMap: suspend () -> MapState,
+    fieldMap: StateFlow<MapState>,
     savedMaps: SavedMaps,
     onSaveMap: (WorldPoint) -> Unit,
     radio: Radio,
@@ -48,7 +49,7 @@ fun MeshNodeApp(
 ) {
     val screens = rememberSwipeDismissableNavController()
     // Read inside the screens below, not here: the navigation keeps the screens that it was first given.
-    val map by produceState<MapState>(MapState.Loading) { value = readMap() }
+    val map by fieldMap.collectAsStateWithLifecycle()
     val sheets = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
     val mesh by radio.mesh.collectAsStateWithLifecycle()
     val texts by messages.list.collectAsStateWithLifecycle()

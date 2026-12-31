@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.RadioTransport
 
 open class MainActivity : ComponentActivity() {
@@ -46,6 +45,8 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val map = MutableStateFlow<MapState>(MapState.Loading)
+        lifecycleScope.launch(Dispatchers.IO) { map.value = readMap() } // now, or it would wait until the first screen is drawn
         val messages = Messages(File(filesDir, "messages$belongsTo"))
         lifecycleScope.launch(Dispatchers.IO) { messages.keep() }
         val radio = Radio(messages, settings.fixChannels)
@@ -75,10 +76,9 @@ open class MainActivity : ComponentActivity() {
         }
         val maps = SavedMaps(File(filesDir, "maps"))
         val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
-        setContent { MeshNodeApp(::readMap, maps, saveMap, radio, messages, { isWriting.value = it }, settings, bluetooth, choose) }
+        setContent { MeshNodeApp(map, maps, saveMap, radio, messages, { isWriting.value = it }, settings, bluetooth, choose) }
     }
 
-    private suspend fun readMap(): MapState = withContext(Dispatchers.IO) {
+    private fun readMap(): MapState =
         readFieldMap(assets.open("map.kmz").use { it.readBytes() })?.let(MapState::Ready) ?: MapState.Unreadable
-    }
 }

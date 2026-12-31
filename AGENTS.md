@@ -39,7 +39,8 @@ watch may share its own GPS from the background.
 - A direct message goes out with `sendDirectMessageEncrypted` only, so that a radio without the receiver's key refuses it.
 - Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
   everybody can read it.
-- "Delivered" needs the receiver's own confirmation. "Passed on" is all that a repeated packet proves. "Sent" needs the radio's own
+- "Delivered to recipient" needs the receiver's own confirmation. A repeated packet proves only "Delivered to mesh" on a channel, and
+  "Relayed, not confirmed by recipient" for a direct message: the official app's words. "Sent" needs the radio's own
   receipt. "Not sent" is only for what surely did not go out: when in doubt it is "Not confirmed".
 
 **Privacy**

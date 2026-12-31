@@ -2,6 +2,7 @@
 package io.github.thecoolestname36.meshnode.ui
 
 import io.github.thecoolestname36.meshnode.radio.Course
+import io.github.thecoolestname36.meshnode.radio.Delivery
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -40,5 +41,12 @@ class FormatTest {
     @Test
     fun `directions are the nearest of eight`() {
         assertEquals(listOf("N", "N", "NE", "E", "S", "NW", "N"), listOf(0.0, 22.0, 23.0, 90.0, 180.0, 315.0, 359.0).map(::compassText))
+    }
+
+    @Test
+    fun `a repeat is not said to have reached the person that a direct message is for`() {
+        assertEquals("Delivered to mesh", deliveryText(Delivery.Heard, isDirect = false))
+        assertEquals("Relayed, not confirmed by recipient", deliveryText(Delivery.Heard, isDirect = true))
+        assertEquals("Delivered to recipient", deliveryText(Delivery.Delivered, isDirect = true))
     }
 }

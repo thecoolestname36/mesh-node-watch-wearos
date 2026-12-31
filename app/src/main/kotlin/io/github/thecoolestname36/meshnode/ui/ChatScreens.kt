@@ -151,8 +151,8 @@ fun ChatScreen(
                     message,
                     head = when {
                         !message.isOwn -> "${mesh.writerOf(message)}, ${agoText(message.time, now)}"
-                        canTap -> deliveryText(message.delivery) + ", tap to repeat"
-                        else -> deliveryText(message.delivery)
+                        canTap -> deliveryText(message.delivery, message.chat is Chat.With) + ", tap to repeat"
+                        else -> deliveryText(message.delivery, message.chat is Chat.With)
                     },
                     modifier = Modifier.transformedHeight(this, shape),
                     onClick = {
@@ -242,12 +242,13 @@ private fun Mesh.nameOf(chat: Chat): String = when (chat) {
     is Chat.With -> nodes[chat.node]?.longName ?: "!%08x".format(chat.node)
 }
 
-private fun deliveryText(delivery: Delivery): String = when (delivery) {
+/** In the official app's words, where it has them. A repeat says less about a direct message: it is for one node only. */
+internal fun deliveryText(delivery: Delivery, isDirect: Boolean): String = when (delivery) {
     Delivery.Received -> ""
     Delivery.Sending -> "Sending"
     Delivery.Sent -> "Sent"
-    Delivery.Heard -> "Passed on"
-    Delivery.Delivered -> "Delivered"
+    Delivery.Heard -> if (isDirect) "Relayed, not confirmed by recipient" else "Delivered to mesh"
+    Delivery.Delivered -> "Delivered to recipient"
     Delivery.Refused -> "Not delivered"
     Delivery.Unconfirmed -> "Not confirmed"
     Delivery.NotSent -> "Not sent"

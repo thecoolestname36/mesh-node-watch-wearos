@@ -84,8 +84,9 @@ You always see a message once more before it is sent. Afterwards it says what be
 | --- | --- |
 | Sending | It is on its way to your radio |
 | Sent | Your radio has it |
-| Passed on | Another node was heard repeating it |
-| Delivered | The person you wrote to has received it (direct messages only) |
+| Delivered to mesh | Another node was heard repeating it (channels) |
+| Relayed, not confirmed by recipient | Another node was heard repeating it, but the person you wrote to has not confirmed it (direct messages) |
+| Delivered to recipient | The person you wrote to has received it (direct messages only) |
 | Not delivered | It reached the radio of the person you wrote to, but could not be read there, mostly because that radio does not know your key yet. Yours then tells its key, so try again after a minute |
 | Not confirmed | It may have gone out, but nobody was heard repeating it |
 | Not sent | It did not go out |

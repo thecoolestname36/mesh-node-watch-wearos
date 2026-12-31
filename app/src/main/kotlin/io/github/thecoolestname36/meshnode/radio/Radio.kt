@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.retry
@@ -233,26 +236,30 @@ class Radio(
      * passing messages. The SDK takes those for progress and waits for up to ten minutes.
      */
     private suspend fun RadioClient.awaitStall() = coroutineScope {
-        var lastAnswer = TimeSource.Monotonic.markNow()
-        var hasToldAll = false
-        val answers = launch {
-            everything().collect {
-                if (it.isAnswer()) lastAnswer = TimeSource.Monotonic.markNow()
-                if (it.config_complete_id == NODES_ONLY) hasToldAll = true // what the SDK does after that has its own limit
+        fun isConnecting() = connection.value is ConnectionState.Configuring
+        val lastAnswer = AtomicReference(TimeSource.Monotonic.markNow())
+        val hasToldAll = AtomicBoolean()
+        // Noted on the SDK's own thread, or each node of each list would wake the app.
+        val answers = launch(Dispatchers.Unconfined) {
+            fromRadio.collect {
+                if (it.isAnswer()) lastAnswer.set(TimeSource.Monotonic.markNow())
+                // What the SDK does after that has its own limit. A list that is asked for later says nothing about connecting.
+                if (!isConnecting()) hasToldAll.set(false) else if (it.config_complete_id == NODES_ONLY) hasToldAll.set(true)
             }
         }
-        while (hasToldAll || lastAnswer.elapsedNow() < stallsAfter) {
-            if (connection.value !is ConnectionState.Configuring) {
-                lastAnswer = TimeSource.Monotonic.markNow()
-                hasToldAll = false
-            }
-            delay(stallsAfter / 20)
+        while (true) {
+            connection.first { isConnecting() } // once connected it cannot stall, so there is nothing to look after
+            lastAnswer.set(TimeSource.Monotonic.markNow())
+            while (isConnecting() && (hasToldAll.get() || lastAnswer.get().elapsedNow() < stallsAfter)) delay(stallsAfter / 20)
+            if (isConnecting()) break
+            hasToldAll.set(false)
         }
         answers.cancel()
     }
 
     private fun CoroutineScope.follow(client: RadioClient) {
         val lists = Channel<Duration>(Channel.CONFLATED) // how long each list of nodes took, once it is complete
+        var listSince = TimeSource.Monotonic.markNow()
         launch {
             client.sessionEvents
                 .retry { it is RadioSessionOverflowException } // the SDK starts a new session, with a full list
@@ -265,15 +272,12 @@ class Radio(
             // Packets are taken from what comes in, not from the session. A radio hands over what waited for an app only
             // once, and the SDK holds that back until the connection is complete: with a stall it would be lost.
             var ownNum = state.value.ownNum
-            var listSince: TimeSource.Monotonic.ValueTimeMark? = null
-            client.everything().collect { message ->
+            client.everythingButNodes().collect { message ->
                 message.my_info?.let { ownNum = it.my_node_num }
                 message.queueStatus?.let(::note)
-                if (message.node_info != null && listSince == null) listSince = TimeSource.Monotonic.markNow()
-                if (message.config_complete_id != null) {
-                    if (message.config_complete_id == NODES_ONLY) lists.trySend(listSince?.elapsedNow() ?: Duration.ZERO)
-                    listSince = null
-                }
+                // While connecting, the SDK asks for the nodes as soon as the settings are complete.
+                if (message.config_complete_id == NODES_ONLY) lists.trySend(listSince.elapsedNow())
+                if (message.config_complete_id != null) listSince = TimeSource.Monotonic.markNow()
                 message.packet?.let { packet ->
                     packet.textMessage(ownNum, secondsSince1970())?.let(messages::add)
                     state.update { it.heard(packet) }
@@ -285,6 +289,7 @@ class Radio(
             for (took in lists) { // the first one comes while connecting
                 delay(restAfter(took))
                 while (!client.requestNodeDbRefresh()) delay(refreshEvery) // not connected at the moment
+                listSince = TimeSource.Monotonic.markNow()
             }
         }
     }
@@ -297,10 +302,12 @@ class Radio(
 }
 
 /**
- * All that the radio sends. The SDK drops the oldest when the app is busy and falls behind, so everything is taken on the
- * SDK's own thread and waits here instead.
+ * What the radio sends. The SDK drops the oldest when the app is busy and falls behind, so everything is taken on the SDK's own
+ * thread and waits here instead. The nodes of a list are left out, or hundreds of them would wake the app one by one, every few
+ * seconds: what is new in them comes with the session.
  */
-private fun RadioClient.everything() = fromRadio.flowOn(Dispatchers.Unconfined).buffer(Channel.UNLIMITED)
+private fun RadioClient.everythingButNodes() =
+    fromRadio.filter { it.node_info == null }.flowOn(Dispatchers.Unconfined).buffer(Channel.UNLIMITED)
 
 /** Whether this belongs to what a radio tells an app that connects, and not to its daily traffic. */
 private fun FromRadio.isAnswer() = my_info != null || node_info != null || config != null || moduleConfig != null || channel != null ||

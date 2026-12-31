@@ -126,7 +126,9 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - After a repeated packet the SDK is done with a direct message and no longer tells that its receiver refused it. That, too, comes
   as a `MeshEvent.RoutingReport`.
 - The SDK gives up on a confirmation after 30 seconds by itself. The official app gives it five minutes, and so does `Radio`.
-- `fromRadio` drops the oldest of 256 without a word when a collector is slow. `RadioClient.everything` takes them at once.
+- `fromRadio` drops the oldest of 256 without a word when a collector is slow. `RadioClient.everythingButNodes` takes them at once.
+- A list of nodes is asked for every few seconds, and each of its hundreds of nodes comes through `fromRadio`. Whatever collects that
+  on the app's thread wakes it for each of them, so they are left out before. What is new in a list comes with the session.
 - While the radio tells its nodes it passes on no messages, and firmware 2.8 tells the places of the others only after the list, from
   the start each time. `Radio.restAfter` therefore waits three times as long as the last list took.
 - `SendState.Acked` also comes when somebody only repeated a direct message. `MeshEvent.RoutingReport` tells who confirmed it.

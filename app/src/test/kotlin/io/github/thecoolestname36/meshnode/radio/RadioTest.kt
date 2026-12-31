@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -31,6 +34,9 @@ import org.meshtastic.sdk.testing.toFrame
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -245,6 +251,47 @@ class RadioTest {
             connection.cancelAndJoin()
 
             assertTrue(rests.all { it > 600.milliseconds }, "the rests were $rests, for lists that take 300 ms")
+        }
+    }
+
+    @Test
+    fun `neither the nodes of a repeated list nor a quiet connection wake the app all the time`() = runBlocking {
+        withTimeout(20.seconds) {
+            val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val turns = AtomicInteger()
+            val counting = object : CoroutineDispatcher() {
+                override fun dispatch(context: CoroutineContext, block: Runnable) {
+                    turns.incrementAndGet()
+                    thread.dispatch(context, block)
+                }
+            }
+            val busy = FakeRadioTransport(TransportIdentity("fake:busy"))
+            val radio = Radio(messages, refreshEvery = 1.seconds, stallsAfter = 400.milliseconds)
+            val connection = launch(counting) { radio.stayConnected { busy } }
+            val perList = mutableListOf<Int>()
+            val radioSide = play(busy) {
+                delay(200)
+                turns.set(0)
+                busy.tell { node_info = NodeInfo.Builder().also { it.num = 7 }.build() }
+                (100..299).forEach { num ->
+                    busy.tell { node_info = NodeInfo.Builder().also { it.num = num }.build() }
+                    delay(1) // over Bluetooth they come one by one
+                }
+                perList += turns.get()
+                busy.tell { config_complete_id = NODES_ONLY }
+            }
+            while (perList.size < 2) delay(20)
+            delay(300)
+            turns.set(0)
+            delay(500)
+            val whenQuiet = turns.get()
+            radioSide.cancelAndJoin()
+            connection.cancelAndJoin()
+            thread.close()
+
+            assertEquals(201, radio.mesh.value.nodes.size)
+            assertTrue(perList.last() < 20, "woken ${perList.last()} times by a list of 201 nodes that are all known")
+            assertTrue(whenQuiet < 5, "woken $whenQuiet times in half a second in which nothing happened")
         }
     }
 

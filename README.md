@@ -47,9 +47,10 @@ phone, server or account is needed.
 2. **Open Mesh Node** and allow it to use Bluetooth.
 3. **Pick your radio** and type the PIN that its screen shows. A radio without a screen has a fixed PIN, 123456 unless you changed
    it. You do this only once.
-4. **Save a map** when the app offers it. That needs internet: Wi-Fi, or your phone nearby.
+4. **Download a map** when the app offers it. That needs internet: Wi-Fi, or your phone nearby.
 
-**Before you go somewhere without signal**, save its map at home: zoom out, drag to the place, zoom in and press "Save map".
+**Before you go somewhere without signal**, download its map at home: zoom out, drag to
+the place, zoom in and press "Download map" or "Download detailed map".
 
 **Set your radio's GPS update interval to 10 seconds or less** if you want your own dot to follow you. The default is two minutes.
 
@@ -104,7 +105,7 @@ The app never sends a message again by itself.
 | It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. |
 | Your own dot is missing | The radio has no GPS signal yet, or no GPS. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
-| "Map not saved" | The watch has no internet at the moment. |
+| "Download failed" | The watch has no internet at the moment. |
 
 ## Privacy
 

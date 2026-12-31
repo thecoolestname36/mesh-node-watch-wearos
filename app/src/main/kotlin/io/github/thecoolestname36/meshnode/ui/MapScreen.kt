@@ -124,8 +124,8 @@ fun MapScreen(
                 FieldView(field, saved, sheets, centre, follows = chosen == null, onCentre = { chosen = it }, onLacksSheet = { lacksSheet = it }, mesh, mesh.onMap(hiddenChannels, maxAge, now), now, onOpenNode, onOpenPlace)
             }
             val line = when {
-                saving == Saving.Busy -> "Saving map"
-                saving == Saving.Failed -> "Map not saved"
+                saving == Saving.Busy -> "Downloading map"
+                saving == Saving.Failed -> "Download failed"
                 state is MapState.Unreadable -> "Can't read the map"
                 mesh.link == Link.Connecting -> "Connecting to radio"
                 mesh.link == Link.NotConnected -> "Radio not connected"
@@ -141,7 +141,11 @@ fun MapScreen(
                 )
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (centre != null && !hasMap && lacksSheet && saving != Saving.Busy) MapButton("Save map", { onSaveMap(centre) })
+                if (centre != null && !hasMap && lacksSheet && saving != Saving.Busy) {
+                    // Often a rougher map is there already, and looks blurred from this near.
+                    val hasRough = sheets.any { centre in it.placement }
+                    MapButton(if (hasRough) "Download detailed map" else "Download map", { onSaveMap(centre) })
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Node else Look.Text)
                     MapButton("Nodes", onOpenNodes)
@@ -154,8 +158,8 @@ fun MapScreen(
     AlertDialog(
         visible = own != null && state != MapState.Loading && !hasMap && !asked && chosen == null,
         onDismissRequest = { asked = true },
-        title = { Text("Save a map of this area?") },
-        text = { Text("Up to 5 MB from the internet. It then works offline.", textAlign = TextAlign.Center) },
+        title = { Text("Download a map of this area?") },
+        text = { Text("Up to 5 MB. It then works offline.", textAlign = TextAlign.Center) },
         confirmButton = {
             AlertDialogDefaults.ConfirmButton(onClick = {
                 asked = true

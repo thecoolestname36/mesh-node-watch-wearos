@@ -96,6 +96,8 @@ fun ChatScreen(
     messages: List<Message>,
     now: Int,
     onRead: () -> Unit,
+    /** Asks the node of a direct chat for its name and key. */
+    onRequestInfo: () -> Unit,
     /** Told before and after the input of the watch covers the app. */
     onWriting: (Boolean) -> Unit,
     /** Given the text, and the message, by its id, that this one takes the place of. */
@@ -169,6 +171,14 @@ fun ChatScreen(
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+                item {
+                    FilledTonalButton(
+                        border = Look.Outline,
+                        onClick = onRequestInfo,
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                        transformation = SurfaceTransformation(shape),
+                    ) { Text("Request user info") }
                 }
             }
         }

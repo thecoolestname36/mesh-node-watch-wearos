@@ -69,7 +69,8 @@ the place, zoom in and press "Download map" or "Download detailed map".
 | Read about a node | Tap its dot, or press "Nodes" |
 | Write in a channel | "Chat", pick the channel, "Write" |
 | Write to one person | Open the node, "Direct messages", "Write" |
-| See who is behind a number | Tap it: the map moves closer, or lists the nodes that are at one place |
+| See who is behind a bubble with a number | Tap it: the map moves closer |
+| See who else is at one spot | A number next to a name counts the nodes within about 16 ft. Tap the dot for all of them |
 | See how exact a place is | A circle means that the node shares only roughly where it is: somewhere inside |
 | Choose how old positions may be | "Nodes", "Show on map", "Positions from". At first it is the last day |
 | Hide a channel from the map | "Nodes", "Show on map" |
@@ -103,7 +104,8 @@ Tap one of the last three to send it again. The app never does that by itself.
   hears it. Until then, it hides that node.
 - **The age filter is for the map only.** "Nodes" lists everybody, so that you can still write to them.
 - **A node without a name** shows the last four characters of its number, like "9e68". Your radio learns names from the mesh
-  bit by bit, and the app does not ask for them.
+  bit by bit. "Request user info" on the page of a node asks it for its name and key and tells it yours. Not every node answers, and
+  asking again soon makes an answer less likely.
 - **Topographic maps cover the United States only.**
 - The watch keeps the last 200 messages.
 
@@ -122,9 +124,9 @@ Tap one of the last three to send it again. The app never does that by itself.
 
 ## Privacy
 
-Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write. It uses the
-internet for one thing: when you download a map, the server of the U.S. Geological Survey learns roughly which area you asked for. The app
-does not ask for your location or your microphone.
+Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write, and your
+name and key when you press "Request user info". It uses the internet for one thing: when you download a map, the server of the U.S.
+Geological Survey learns roughly which area you asked for. The app does not ask for your location or your microphone.
 
 ## Your own map
 

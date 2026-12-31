@@ -35,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -385,6 +386,44 @@ class RadioTest {
             connection.cancelAndJoin()
         }
     }
+
+    @Test
+    fun `asking for the name of a node goes out once, to that node, and only when the user says so`() = runBlocking {
+        withTimeout(20.seconds) {
+            val radio = Radio(messages, refreshEvery = 1.hours) // the made-up radio forgets its name with each list
+            val told = mutableListOf<Radio.Asked>()
+            radio.requestUserInfo(9) { told += it }
+            assertEquals(listOf(Radio.Asked.NotSent), told, "without a connection, also not later")
+
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            fake.injectFrame(FromRadio.Builder().also { it.node_info = ownWithName() }.build().toFrame())
+            radio.mesh.first { it.own?.shortName == "ME" }
+            fun asked() = fake.outboundPackets().filter { it.decoded?.portnum == PortNum.NODEINFO_APP }
+            delay(200)
+            assertEquals(0, asked().size)
+
+            told.clear()
+            radio.requestUserInfo(9) { told += it }
+            while (asked().isEmpty()) delay(20)
+            val packet = asked().single()
+            assertEquals(9, packet.to)
+            assertEquals(true, packet.decoded?.want_response)
+            val told9 = User.ADAPTER.decode(packet.decoded!!.payload)
+            assertEquals("ME", told9.short_name, "it tells our name and key, as in the official app")
+
+            fake.injectRoutingError(packet.id, Routing.Error.NO_CHANNEL, fromNode = 9)
+            while (told.size < 2) delay(20)
+            connection.cancelAndJoin()
+            assertEquals(listOf(Radio.Asked.Requesting, Radio.Asked.Failed), told)
+            assertEquals(1, asked().size)
+        }
+    }
+
+    private fun ownWithName() = NodeInfo.Builder().also { node ->
+        node.num = 7
+        node.user = User.Builder().also { it.short_name = "ME" }.build()
+    }.build()
 
     @Test
     fun `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`() = runBlocking {

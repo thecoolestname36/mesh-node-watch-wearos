@@ -31,6 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.QueueStatus
 import org.meshtastic.proto.Routing
+import org.meshtastic.sdk.AdminResult
 import org.meshtastic.sdk.ChannelIndex
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.InMemoryStorageProvider
@@ -47,7 +48,7 @@ import org.meshtastic.sdk.SendState
 import org.meshtastic.sdk.sendDirectMessageEncrypted
 
 /**
- * The connection to a radio. Only [send] puts something onto the mesh, and it is called only when the user says so.
+ * The connection to a radio. Only [send] and [requestUserInfo] put something onto the mesh, and only when the user says so.
  *
  * @param messages where the texts of the channels go
  * @param fixChannels what [Mesh.fixChannels] was when the app was last open
@@ -115,6 +116,35 @@ class Radio(
                 add(handle?.id?.raw ?: Random.nextInt(), if (handle == null) Delivery.NotSent else Delivery.Sending)
             }
             handle?.let { follow(it) }
+        }
+    }
+
+    /** How a request for the name and key of a node begins, or fails. When it is answered, or never is, nothing more is told. */
+    enum class Asked { Requesting, NotSent, Failed }
+
+    /**
+     * Asks [node] for its name and key and tells it ours, the way the official app does it: once, and only when the user says so.
+     * An answer comes like any other news of the node. Firmware does not answer everybody: not whom it heard ask in the last
+     * hours, not soon after it told the whole mesh, and not on a busy channel.
+     */
+    fun requestUserInfo(node: Int, tell: (Asked) -> Unit) {
+        val (client, scope) = open ?: (null to null)
+        val isReady = client?.connection?.value is ConnectionState.Connected && client.ownNode.value?.user != null
+        if (client == null || scope?.isActive != true || !isReady) {
+            tell(Asked.NotSent)
+            return
+        }
+        tell(Asked.Requesting)
+        scope.launch {
+            val result = try {
+                client.routing.withRpcTimeout(150.seconds).requestNodeInfo(NodeId(node))
+            } catch (_: MeshtasticException) { // the connection is gone
+                return@launch
+            }
+            when (result) {
+                is AdminResult.Success, AdminResult.Timeout, AdminResult.NodeUnreachable -> Unit
+                else -> tell(Asked.Failed)
+            }
         }
     }
 

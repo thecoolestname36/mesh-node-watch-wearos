@@ -17,8 +17,8 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | Folder | What is in it |
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
-| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show), `Bluetooth`, `Pairing`, `AndroidBond` |
-| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (nodes that would cover each other) |
+| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
+| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
 | `settings/` | `Settings`: the chosen radio and what belongs to it, and how old a position may be, in SharedPreferences |
 | `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for every colour |
 
@@ -32,8 +32,9 @@ watch may share its own GPS from the background.
 ## Rules that must hold
 
 **The mesh**
-- Nothing goes onto the mesh unless the user pressed send for exactly that text. Only `Radio.send` may do it. No repeats, no
-  automatic answers, no position, no request to another node. Asking the radio itself for its node list is fine: that stays
+- Nothing goes onto the mesh unless the user pressed send for exactly that text, or "Request user info" for exactly that node. Only
+  `Radio.send` and `Radio.requestUserInfo` may do it. No repeats, no automatic answers, no position, no other request to another
+  node. The request is what the official app does, and no more: no lock, no reminder, nothing by itself. Asking the radio itself for its node list is fine: that stays
   between the app and the radio.
 - A direct message goes out with `sendDirectMessageEncrypted` only, so that a radio without the receiver's key refuses it.
 - Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
@@ -71,7 +72,8 @@ needs `sdk.dir`; `map.file` and `radio.host` are optional, see README.md.
 ## Testing
 
 Tests have names that say what must be true. These guard the rules above, so do not weaken them:
-- `RadioTest`: `nothing is sent onto the mesh by itself`, `without a connection a text is not sent, also not later`,
+- `RadioTest`: `nothing is sent onto the mesh by itself`, `asking for the name of a node goes out once, to that node, and only when
+  the user says so`, `without a connection a text is not sent, also not later`,
   `a direct message is private, and counts as delivered only when its receiver says so`,
   `a direct message that its receiver could not read does not look as if it had arrived`, `sent means that the radio said so`,
   `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`,
@@ -131,7 +133,9 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - When the radio gives up on a message quickly, the SDK can report `Failed(MaxRetransmit)` without `Sent` before it. It has
   gone out all the same: "Not confirmed", never "Not sent".
 - A radio knows the name of a node only after it heard that node tell it, which is rarer than a position: on a busy mesh more
-  than half of the nodes on the map had none. They show the end of their number. Asking for a name would send onto the mesh.
+  than half of the nodes on the map had none. They show the end of their number. Asking for
+  a name sends onto the mesh, so it needs a press. The answer can fail to come: firmware does not answer a node that it heard ask
+  in the last 12 hours, and each request starts those anew.
 - Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none. One without a time shows "?"
   as its age, and is on the map only under "Any time", as the maintainer chose: a fixed node without a clock never tells a time.
 - Most places on a public channel are rounded to a grid. Firmware 2.7 does not store how coarsely, so `Position.within` tells it

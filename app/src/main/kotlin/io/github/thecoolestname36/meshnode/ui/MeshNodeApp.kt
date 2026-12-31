@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +52,18 @@ fun MeshNodeApp(
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
     val now by secondsSince1970()
+    val context = LocalContext.current
+    val requestInfo = { num: Int ->
+        val name = mesh.nodes[num]?.longName.orEmpty()
+        radio.requestUserInfo(num) { asked ->
+            val text = when (asked) {
+                Radio.Asked.Requesting -> "Requesting user info from $name"
+                Radio.Asked.NotSent -> "The request could not be sent. Try again."
+                Radio.Asked.Failed -> "User info from $name failed"
+            }
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        }
+    }
     MaterialTheme(Look.Colours) {
         AppScaffold {
             // Nothing works without a radio, so that comes first.
@@ -82,7 +96,7 @@ fun MeshNodeApp(
                 }
                 composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
                     val num = it.arguments!!.getInt("num")
-                    NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") })
+                    NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") }, onRequestInfo = { requestInfo(num) })
                 }
                 val openChat = { chat: Chat ->
                     screens.navigate(
@@ -99,6 +113,7 @@ fun MeshNodeApp(
                         texts.filter { it.chat == chat },
                         now,
                         onRead = { messages.markRead(chat) },
+                        onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
                         onWriting,
                         onSend = { text, instead ->
                             instead?.let(messages::remove)

@@ -91,6 +91,7 @@ In the simulator:
   Bluetooth, with the address types of the ESP32 and the nRF52. It is outside the repository, in `~/mesh-node-test`, with a README.
   Use these, not a real radio, for anything that sends. A radio that is made up shows only what we believe already: keep it for
   faults that cannot be brought about otherwise.
+- Real radios are only for a live smoke test, and only when the maintainer asks for one. Never change their settings.
 - With a real radio print counts and the app's own words only, and take no pictures of the screen.
 - After a start the watch shows its welcome screen or watch face over the app: `adb shell settings put global
   device_provisioned 1`, `adb shell settings put secure user_setup_complete 1`.

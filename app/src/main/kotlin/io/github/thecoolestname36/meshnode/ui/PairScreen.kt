@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,13 +42,14 @@ fun PairScreen(name: String, newPairing: () -> Pairing, onPaired: () -> Unit, on
         Pairing.Step.PinWanted -> PinPad(onEnter = pairing::enter)
         Pairing.Step.Checking, Pairing.Step.Paired -> Message("Checking the PIN", "Cancel", onOther)
         Pairing.Step.Failed -> Message("Not paired. The PIN was wrong or came too late.", "Try again") { attempt++ }
+        Pairing.Step.NoAnswer -> Message("Not paired. Is the radio near, and not connected to a phone?", "Try again") { attempt++ }
     }
 }
 
 /** Asks for the six digits that the radio shows, and hands them over as soon as they are complete. */
 @Composable
 private fun PinPad(onEnter: (String) -> Unit) = ScreenScaffold(timeText = {}) {
-    var pin by rememberSaveable { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") } // not saved: a PIN does not leave the app
     Column(
         Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
@@ -57,7 +57,7 @@ private fun PinPad(onEnter: (String) -> Unit) = ScreenScaffold(timeText = {}) {
     ) {
         Text(
             if (pin.isEmpty()) "PIN on the radio" else pin.padEnd(PIN_LENGTH, '·'),
-            style = if (pin.isEmpty()) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleLarge.copy(letterSpacing = 3.sp),
+            style = with(MaterialTheme.typography) { if (pin.isEmpty()) labelMedium else titleLarge.copy(letterSpacing = 3.sp) },
         )
         listOf("123", "456", "789", "⌫0").forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +62,12 @@ fun RadioScreen(bluetooth: Bluetooth, chosen: ChosenRadio?, onPaired: (ChosenRad
 
         !isOn -> {
             val turnOn = rememberLauncherForActivityResult(StartActivityForResult()) { isOn = bluetooth.isOn() }
-            Message("Bluetooth is off", "Turn on") { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+            val context = LocalContext.current
+            Message("Bluetooth is off", "Turn on") {
+                // Should a watch not let an app ask for this, then it can be done in the settings.
+                runCatching { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }
+            }
         }
 
         radio == null -> RadioList(bluetooth, chosen, onPick = { picked = it })
@@ -79,18 +84,19 @@ fun RadioScreen(bluetooth: Bluetooth, chosen: ChosenRadio?, onPaired: (ChosenRad
 @Composable
 private fun AskToAllow(onAnswer: () -> Unit) {
     val context = LocalContext.current
-    var refusals by rememberSaveable { mutableIntStateOf(0) }
+    val activity = LocalActivity.current
+    var isFinal by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
-        if (answers.values.any { !it }) refusals++
+        // After two refusals, also in earlier days, Android refuses by itself without asking anybody.
+        isFinal = answers.filterValues { !it }.keys.any { activity?.shouldShowRequestPermissionRationale(it) == false }
         onAnswer()
     }
-    Message("Mesh Node needs Bluetooth to find your radio", "Allow") {
-        // After two refusals Android no longer asks, and only the settings of the app can change that.
-        if (refusals < 2) {
-            ask.launch(Bluetooth.PERMISSIONS)
-        } else {
+    if (isFinal) {
+        Message("Mesh Node needs Bluetooth. You can allow \"Nearby devices\" in the settings", "Settings") {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
+    } else {
+        Message("Mesh Node needs Bluetooth to find your radio", "Allow") { ask.launch(Bluetooth.PERMISSIONS) }
     }
 }
 
@@ -143,7 +149,7 @@ internal fun Message(text: String, action: String, onAction: () -> Unit) = Scree
 }
 
 private fun strengthText(dBm: Int?): String = when {
-    dBm == null -> "Paired before"
+    dBm == null -> "Signal not known"
     dBm >= -70 -> "Strong signal"
     dBm >= -85 -> "Fair signal"
     else -> "Weak signal"

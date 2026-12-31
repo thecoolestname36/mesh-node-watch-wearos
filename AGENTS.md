@@ -145,6 +145,11 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - The window closes on a swipe to the right, and sometimes takes a drag of the map for one (8 of 60 on Wear OS 6). `FieldView`
   therefore claims every touch at its start. Do not turn `windowSwipeToDismiss` off instead: swiping back then fails everywhere.
 - Pairing: the receiver for the PIN has to be registered before `createBond()`. A radio waits 30 seconds for the PIN.
+- The watch can ask for the PIN with a dialog of its own: when the app connects to a radio that is no longer paired, and perhaps on
+  Android 16, which no longer promises that our receiver comes first. It pairs just as well.
+- Android goes on calling a radio paired that has forgotten the watch, and no public function lets go of it.
+- A `BleTransport` stays in memory with its link until `shutdown()`, and its library starts every warning in the system log with the
+  address of the radio unless it is given another name.
 
 **Maps**
 - Everything is placed in web mercator (EPSG:3857), in metres at the equator. Multiply by `groundScale` for metres on the ground.

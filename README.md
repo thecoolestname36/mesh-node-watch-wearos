@@ -25,7 +25,7 @@ phone, server or account is needed.
 
 - **A watch** with Wear OS 4 or newer. It is made for the Galaxy Watch6 Classic and the Galaxy Watch5 (44 mm). A new Watch5 comes
   with Wear OS 3 and has to be updated first.
-- **A radio** with Meshtastic firmware 2.5.14 or newer and Bluetooth switched on. A radio with GPS is best, because your own place
+- **A radio** with Meshtastic firmware 2.7.24 or newer and Bluetooth switched on. A radio with GPS is best, because your own place
   on the map comes from the radio, not from the watch. The app is made for the Heltec V4 with GPS and the Seeed Wio Tracker L1, and
   other radios that run Meshtastic should work the same way. None has been tried with a real watch yet.
 - **A computer** to build and install the app. It is not in a store.
@@ -111,7 +111,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 | --- | --- |
 | Your radio is not in the list | Check that its Bluetooth is on, and that no phone or other app is connected to it. Some radios switch Bluetooth off when they use Wi-Fi. |
 | Pairing fails | The PIN has to be typed within 30 seconds. Try again: many radios show a new PIN each time. |
-| It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. |
+| It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. A radio that was reset has forgotten your watch: remove it in the watch's own Bluetooth settings, open Mesh Node again, and type the PIN. |
 | Your own dot is missing | The radio has no GPS signal yet, or no GPS. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
 | Somebody is missing from the map | Their last position may be older than the map shows: "Nodes", "Show on map", "Positions from". Or their channel is switched off there. |

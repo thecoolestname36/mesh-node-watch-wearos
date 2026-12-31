@@ -41,12 +41,14 @@ interface Bond {
 
 /** Pairs with a radio. The radio shows a PIN on its screen, or has a fixed one, and the user types it on the watch. */
 class Pairing(private val bond: Bond) {
-    enum class Step { Starting, PinWanted, Checking, Paired, Failed }
+    /** [NoAnswer] is a failure before the radio asked for its PIN. */
+    enum class Step { Starting, PinWanted, Checking, Paired, Failed, NoAnswer }
 
     private val current = MutableStateFlow(Step.Starting)
     val step: StateFlow<Step> = current.asStateFlow()
 
     private var answer: ((String) -> Boolean)? = null
+    private var wasAsked = false
 
     /** Runs until the radio is paired or that has failed. */
     suspend fun pair() {
@@ -59,13 +61,18 @@ class Pairing(private val bond: Bond) {
                 },
                 onPinWanted = { setPin ->
                     answer = setPin
+                    wasAsked = true
                     current.value = Step.PinWanted
                 },
             ).use { // before the radio is asked, so that nothing it says is missed
                 if (bond.create() || bond.state() != Bond.State.None) await(result) else false
             }
         } ?: false
-        current.value = if (paired || bond.state() == Bond.State.Bonded) Step.Paired else Step.Failed
+        current.value = when {
+            paired || bond.state() == Bond.State.Bonded -> Step.Paired
+            wasAsked -> Step.Failed
+            else -> Step.NoAnswer
+        }
     }
 
     /** Sends the PIN that the user typed. */

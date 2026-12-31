@@ -40,11 +40,17 @@ class Bluetooth(private val context: Context) {
 
     fun pairing(address: String) = Pairing(AndroidBond(context, checkNotNull(adapter).getRemoteDevice(address)))
 
-    /** The way to a paired radio, tuned like in the official Android app. */
-    fun transport(address: String): RadioTransport = BleTransport(
-        address,
-        BleResilience(autoConnectFallback = true, refreshStaleGattCache = true, refreshGattCacheAfterFailures = 3),
+    /** The way to a paired radio, tuned like in the official Android app. For one session: it is to be closed afterwards. */
+    fun transport(address: String): RadioTransport = OneSession(
+        BleTransport(address, BleResilience(autoConnectFallback = true, refreshStaleGattCache = true, refreshGattCacheAfterFailures = 3)) {
+            logging { identifier = "radio" } // or its address would start every warning in the log of the watch
+        },
     )
+
+    /** The Bluetooth of the SDK holds on to a radio, ready to connect again, until it is shut down. */
+    private class OneSession(private val inner: BleTransport) : RadioTransport by inner, AutoCloseable {
+        override fun close() = inner.shutdown()
+    }
 
     companion object {
         val PERMISSIONS = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)

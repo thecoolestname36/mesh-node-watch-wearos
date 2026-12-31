@@ -73,8 +73,8 @@ class PairingTest {
         assertEquals(Step.Paired, pairWith(FakeBond(now = Bond.State.Bonded).apply { canStart = false }, typed = null))
 
     @Test
-    fun `a radio that cannot be reached fails`() =
-        assertEquals(Step.Failed, pairWith(FakeBond().apply { canStart = false }, typed = null))
+    fun `a radio that cannot be reached fails, and nobody is told that the PIN was wrong`() =
+        assertEquals(Step.NoAnswer, pairWith(FakeBond().apply { canStart = false }, typed = null))
 
     @Test
     fun `an end that Android does not tell of is noticed`() = runBlocking {

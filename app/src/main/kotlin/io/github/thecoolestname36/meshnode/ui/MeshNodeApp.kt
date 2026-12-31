@@ -54,7 +54,8 @@ fun MeshNodeApp(
         AppScaffold {
             // Nothing works without a radio, so that comes first.
             LaunchedEffect(Unit) {
-                if (bluetooth != null && (chosen == null || !bluetooth.isAllowed())) screens.navigate("radio")
+                // Android may build the app anew while this screen is open. It must not come twice then.
+                if (bluetooth != null && (chosen == null || !bluetooth.isAllowed())) screens.navigate("radio") { launchSingleTop = true }
             }
             SwipeDismissableNavHost(screens, startDestination = "map") {
                 val openNode = { num: Int -> screens.navigate("node/$num") }

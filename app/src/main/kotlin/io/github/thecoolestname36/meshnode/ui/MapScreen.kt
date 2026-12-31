@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -140,14 +141,14 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (centre != null && !hasMap && lacksSheet && saving != Saving.Busy) {
                     // Often a rougher map is there already, and looks blurred from this near.
                     val hasRough = sheets.any { centre in it.placement }
                     MapButton(if (hasRough) "Download detailed map" else "Download map", { onSaveMap(centre) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Node else Look.Text)
+                    MapButton("Chat", onOpenChat, badge = unread)
                     MapButton("Nodes", onOpenNodes)
                 }
             }
@@ -170,11 +171,24 @@ fun MapScreen(
 }
 
 @Composable
-private fun MapButton(text: String, onClick: () -> Unit, color: Color = Look.Text) = CompactButton(
+private fun MapButton(text: String, onClick: () -> Unit, badge: Int = 0) = CompactButton(
     onClick = onClick,
-    colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = color),
+    colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Look.Text),
     border = Look.Outline,
-) { Text(text) }
+) {
+    Text(text)
+    if (badge > 0) {
+        // How many are new, set apart like on a phone: "Chat 20" read as the name of a chat.
+        Text(
+            if (badge > 99) "99+" else badge.toString(),
+            Modifier.padding(start = 6.dp).background(Look.Node, CircleShape).defaultMinSize(minWidth = 20.dp)
+                .padding(horizontal = 5.dp, vertical = 1.dp).semantics { contentDescription = "$badge new" },
+            color = Look.Ground,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
 
 private val WorldPointSaver = listSaver<WorldPoint?, Double>(
     save = { point -> point?.let { listOf(it.east, it.north) }.orEmpty() },

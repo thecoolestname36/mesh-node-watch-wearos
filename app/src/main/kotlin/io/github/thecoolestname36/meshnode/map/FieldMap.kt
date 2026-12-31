@@ -4,12 +4,16 @@ package io.github.thecoolestname36.meshnode.map
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
 /** A picture and where it lies, ready to be drawn. */
 class PlacedPicture(val picture: ImageBitmap, val placement: Placement) {
     /** Pixels of the picture for each metre of [WorldPoint]. */
     val scale: Double get() = picture.width / placement.width
+
+    /** Frees its memory now. Android would do so only at some later time, and these are the largest things that the app holds. */
+    fun recycle() = picture.asAndroidBitmap().recycle()
 }
 
 /** The map in the KMZ file [kmz], or null when it cannot be read. */
@@ -29,7 +33,11 @@ fun readPicture(bytes: ByteArray, config: Bitmap.Config): ImageBitmap? {
     }
     options.inJustDecodeBounds = false
     options.inPreferredConfig = config
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+    // Moved to where it is drawn from. Otherwise the watch keeps it twice: here, and a copy that it makes for drawing.
+    val drawable = picture.copy(Bitmap.Config.HARDWARE, false) ?: return picture.asImageBitmap()
+    picture.recycle()
+    return drawable.asImageBitmap()
 }
 
 private const val MAX_PIXELS = 16_000_000

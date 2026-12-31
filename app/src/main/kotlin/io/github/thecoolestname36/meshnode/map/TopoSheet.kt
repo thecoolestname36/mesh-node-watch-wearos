@@ -97,10 +97,10 @@ fun Collection<TopoSheet>.missingAt(place: WorldPoint, best: Int): Missing {
 }
 
 /** Brings what this holds in line with [wanted]: reads what is missing, and only then lets go of what is no longer needed. */
-suspend fun <T : Any> MutableMap<TopoSheet, T>.follow(wanted: List<TopoSheet>, read: suspend (TopoSheet) -> T?) {
+suspend fun <T : Any> MutableMap<TopoSheet, T>.follow(wanted: List<TopoSheet>, letGo: (T) -> Unit = {}, read: suspend (TopoSheet) -> T?) {
     (wanted - keys).forEach { sheet -> read(sheet)?.let { this[sheet] = it } }
     currentCoroutineContext().ensureActive() // or a call that was given up would take away what the next one needs
-    keys.retainAll(wanted.toSet())
+    (keys - wanted.toSet()).forEach { sheet -> remove(sheet)?.let(letGo) }
 }
 
 private fun Viewport.isOnScreen(sheet: Placement): Boolean {

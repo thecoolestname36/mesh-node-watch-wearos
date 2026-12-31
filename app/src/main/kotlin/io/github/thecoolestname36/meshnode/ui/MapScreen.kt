@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -101,6 +100,8 @@ import kotlinx.coroutines.withContext
 fun MapScreen(
     state: MapState,
     saved: SavedMaps,
+    /** The sheets on the screen, kept by the caller, or each return from another screen would have to read them again. */
+    pictures: MutableMap<TopoSheet, PlacedPicture>,
     mesh: Mesh,
     hiddenChannels: Set<Int>,
     maxAge: MaxAge,
@@ -137,7 +138,7 @@ fun MapScreen(
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
             if (hasPlace && state != MapState.Loading) {
                 FieldView(
-                    field, saved, sheets, view, mesh,
+                    field, saved, sheets, pictures, view, mesh,
                     stacks = remember(mesh, hiddenChannels, maxAge, now) { mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)) },
                     now, onOpenNode, onOpenPlace,
                 )
@@ -261,6 +262,7 @@ private fun FieldView(
     field: PlacedPicture?,
     saved: SavedMaps,
     sheets: Set<TopoSheet>,
+    pictures: MutableMap<TopoSheet, PlacedPicture>,
     view: MapView,
     mesh: Mesh,
     stacks: List<Stack>,
@@ -278,10 +280,9 @@ private fun FieldView(
     }
 
     val toDraw by remember(sheets) { derivedStateOf { view.viewport?.sheetsToDraw(sheets).orEmpty() } }
-    val pictures = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
     LaunchedEffect(toDraw) {
         // Only what is on the screen is kept in memory. The old ones stay until the new ones are there.
-        pictures.follow(toDraw) { sheet ->
+        pictures.follow(toDraw, letGo = PlacedPicture::recycle) { sheet ->
             val bytes = try {
                 saved.read(sheet)
             } catch (_: IOException) {

@@ -160,6 +160,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
   address of the radio unless it is given another name.
 
 **Maps**
+- Pictures are kept as `HARDWARE` bitmaps, or Android holds each of them twice: 12 MB for a map of 2321 x 1296, 7 MB for a sheet. Such a
+  picture cannot be read or drawn into, only shown.
 - Everything is placed in web mercator (EPSG:3857), in metres at the equator. Multiply by `groundScale` for metres on the ground.
 - Ask the USGS server in that projection. For an area in degrees it draws a taller one without saying so. It reports its own
   errors as text with status 200.

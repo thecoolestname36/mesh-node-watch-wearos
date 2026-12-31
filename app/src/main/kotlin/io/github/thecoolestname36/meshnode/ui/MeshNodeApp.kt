@@ -5,7 +5,9 @@ import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -20,6 +22,7 @@ import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
+import io.github.thecoolestname36.meshnode.map.TopoSheet
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.Chat
@@ -46,6 +49,7 @@ fun MeshNodeApp(
     val screens = rememberSwipeDismissableNavController()
     // Read inside the screens below, not here: the navigation keeps the screens that it was first given.
     val map by produceState<MapState>(MapState.Loading) { value = readMap() }
+    val sheets = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
     val mesh by radio.mesh.collectAsStateWithLifecycle()
     val texts by messages.list.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
@@ -75,7 +79,7 @@ fun MeshNodeApp(
                 val openNode = { num: Int -> screens.navigate("node/$num") }
                 composable("map") {
                     MapScreen(
-                        map, savedMaps, mesh, hidden, maxAge, now,
+                        map, savedMaps, sheets, mesh, hidden, maxAge, now,
                         unread = texts.count { !it.isRead },
                         openNode,
                         onOpenPlace = { num -> screens.navigate("place/$num") },

@@ -148,5 +148,19 @@ class TopoSheetTest {
     }
 
     @Test
+    fun `a sheet that is no longer wanted is let go of once, after the new ones are there, and one that stays is not read again`() = runBlocking {
+        val pictures = mutableMapOf<TopoSheet, String>()
+        val news = mutableListOf<String>()
+        suspend fun show(vararg sheets: TopoSheet) = pictures.follow(sheets.toList(), letGo = { news += "$it gone" }) { sheet ->
+            sheet.level.toString().also { news += "$it read" }
+        }
+        show(fine, rough)
+        show(fine, rough) // as after another screen
+        show(rough, roughest)
+        show(rough, roughest)
+        assertEquals(listOf("16 read", "13 read", "10 read", "16 gone"), news)
+    }
+
+    @Test
     fun `without a sheet nothing is drawn`() = assertEquals(emptyList(), drawn(400.0))
 }

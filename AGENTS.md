@@ -17,10 +17,10 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | Folder | What is in it |
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
-| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches show), `Bluetooth`, `Pairing`, `AndroidBond` |
-| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps) |
-| `settings/` | `Settings`: the chosen radio and what belongs to it, in SharedPreferences |
-| `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for the colours of the map |
+| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show), `Bluetooth`, `Pairing`, `AndroidBond` |
+| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (nodes that would cover each other) |
+| `settings/` | `Settings`: the chosen radio and what belongs to it, and how old a position may be, in SharedPreferences |
+| `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for every colour |
 
 - `app/src/debug`: `NetworkActivity`, the same app over TCP instead of Bluetooth, for the simulator. Nothing else belongs there.
 - `app/src/test`: automatic tests that run without a device.
@@ -44,7 +44,7 @@ watch may share its own GPS from the background.
 - Never show, log or store a channel's key. Never log names, texts, places, the PIN or the address of the radio.
 - The internet is used by `SavedMaps` only, and only after the user asked for a map.
 - No location permission and no microphone permission. The own place comes from the radio's GPS.
-- The repository is meant to be shared: no real node names, positions, addresses, keys or private maps, not in tests or commit
+- The repository is public: no real node names, positions, addresses, keys or private maps, not in tests or commit
   messages either. Look at the whole diff for them before a commit.
 
 **Connection**
@@ -73,8 +73,8 @@ Tests have names that say what must be true. These guard the rules above, so do 
 - `RadioTest`: `nothing is sent onto the mesh by itself`, `without a connection a text is not sent, also not later`,
   `a direct message is private, and counts as delivered only when its receiver says so`,
   `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`
+  `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
 - `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`
-- `RadioTest`: `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
 - `PlacementTest`, `TopoSheetTest`: positions are checked against the official app's formula and against the numbering of web
   map tiles, not against our own code
 
@@ -98,7 +98,9 @@ In the simulator:
 - "Recents" reopens an activity with its old extras. Start with `-f 0x10008000` to get rid of them.
 - Check a changed screen at 450 x 450 and 480 x 480 pixels, on Wear OS 4 and on the newest version. They handle swiping back
   differently.
-- Run one simulator at a time, and ask before starting a simulated phone.
+- One simulator is enough for most checks. Two watches, each with its own `meshtasticd`, show both ends of a chat; they need
+  about 8 GB of free memory, so stop Gradle's daemons first (`./gradlew --stop`). Ask before starting a simulated phone.
+- Look at a changed screen with made-up nodes, and let the maintainer choose from a picture. Never take one of a real mesh.
 
 Say what was tested where: automatic test, simulator, real radio or real watch. No version has run on a real watch yet.
 
@@ -110,10 +112,15 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - When 32 packets wait in a radio (firmware 2.7.26 over TCP, after some 17 minutes without an app), it sends its settings and
   those packets, and then no longer listens. The SDK takes any packet for progress and waits ten minutes.
   `Radio.awaitStall` starts over after ten seconds. Packets are read from `fromRadio`, because the SDK holds them back until the
-  connection is complete and drops them when it never is.
+  connection is complete and drops them when it never is. `meshtasticd` with the same queue does not do it, so the fault is
+  probably in the Wi-Fi code of the hardware; whether it happens over Bluetooth is not known.
 - After the node list the SDK asks the radio one more question that can take ten seconds. That is no stall.
 - `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
 - `SendState.Acked` also comes when somebody only repeated a direct message. `MeshEvent.RoutingReport` tells who confirmed it.
+- When the radio gives up on a message quickly, the SDK can report `Failed(MaxRetransmit)` without `Sent` before it. It has
+  gone out all the same: "Not confirmed", never "Not sent".
+- A radio knows the name of a node only after it heard that node tell it, which is rarer than a position: on a busy mesh more
+  than half of the nodes on the map had none. They show the end of their number. Asking for a name would send onto the mesh.
 - Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none.
 - Most places on a public channel are rounded to a grid. Firmware 2.7 does not store how coarsely, so `Position.within` tells it
   from the pattern of the coordinates: checked against 111 real places, 99 of them rounded and none unclear.
@@ -134,6 +141,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - Ask the USGS server in that projection. For an area in degrees it draws a taller one without saying so. It reports its own
   errors as text with status 200.
 - The tiles of openstreetmap.org may not be stored for offline use.
+- The button to download shows only where a finer sheet would show more (`Viewport.lacksSheet`): from far away the roughest
+  one is all there is to see.
 
 ## Style
 
@@ -141,6 +150,10 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - British spelling in code (`centre`, `colour`). About 140 characters a line at most.
 - Texts on the screen are short, in sentence case, and say what the user can do.
 - Distances in feet, and in miles from one mile on.
+- Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
+  of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are
+  green; the own dot is blue. Tried and turned down: pink, yellow or gold, brown nodes, green groups, and a bar in two halves
+  at the foot of the map in place of the "Chat" and "Nodes" buttons.
 - No new dependency without a good reason. Versions are in `gradle/libs.versions.toml`; the Meshtastic SDK follows the version
   that the official Android app uses.
 - Remove what a change leaves unused.
@@ -148,7 +161,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 ## Working here
 
 - Commit each finished step. The message says what the user gets, and why when that is not obvious.
-- Do not push, publish, or post anything anywhere without being asked, bug reports included.
+- Do not push, publish, or post anything anywhere without being asked, bug reports included. Before a push, search the whole
+  history, not only the files as they are now, for coordinates, addresses, names and keys.
 - Read the source of the firmware, the protobufs and the Android app before guessing how they behave. On the maintainer's machine
   they are in `~/git/meshtastic`.
 - Ask when a decision is the user's: what the app does or shows, new permissions, anything that sends.

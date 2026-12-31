@@ -4,18 +4,22 @@
 your radio over Bluetooth and shows where everybody is, on a map that works offline. You can read and write messages too. No
 phone, server or account is needed.
 
-> **Early version.** Everything described here works in the Wear OS simulator, including pairing with a simulated radio. It has
-> not run on a real watch yet, so expect rough edges.
+> **Early version.** Everything described here works in the Wear OS simulator: with Meshtastic's own firmware running on a
+> computer, including pairing over simulated Bluetooth, and with real radios reached over Wi-Fi. It has not run on a real watch
+> yet, so expect rough edges.
 
 ## What you can do with it
 
 - **See everybody on the map**, with north up and your own radio in the middle. Each node shows its short name and how old its
   position is. One that has not reported for six minutes fades.
-- **Save topographic maps** of where you are, or of where you are going, and use them without internet.
+- **See which way people are moving**, by a small arrow on their dot.
+- **Keep a busy map readable.** Nodes that would cover each other become one bubble with a number. A circle around a node
+  shows how roughly it shares its place. Old positions are left out: at first, those older than a day.
+- **Download topographic maps** of where you are, or of where you are going, and use them without internet.
 - **Put your own map on top**, for example the plan of a playing field.
 - **Look up a node**: distance and direction, battery, signal, hops, and when it was last heard.
 - **Read and write messages** in your channels and in private, by typing or by speaking.
-- **Choose which channels** show up on the map.
+- **Choose which channels** show up on the map, and how old a position may be.
 
 ## What you need
 
@@ -93,6 +97,9 @@ The app never sends a message again by itself.
   yet, the app tells you and does not send anything.
 - **Switching a channel off can hide more nodes than you expect.** The app learns on which channel a node reports when it first
   hears it. Until then, it hides that node.
+- **The age filter is for the map only.** "Nodes" lists everybody, so that you can still write to them.
+- **A node without a name** shows the last four characters of its number, like "9e68". Your radio learns names from the mesh
+  bit by bit, and the app does not ask for them.
 - **Topographic maps cover the United States only.**
 - The watch keeps the last 200 messages.
 
@@ -105,12 +112,14 @@ The app never sends a message again by itself.
 | It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. |
 | Your own dot is missing | The radio has no GPS signal yet, or no GPS. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
+| Somebody is missing from the map | Their last position may be older than the map shows: "Nodes", "Show on map", "Positions from". Or their channel is switched off there. |
+| The map is blurred | You are looking at a rougher map from close up. Press "Download detailed map". |
 | "Download failed" | The watch has no internet at the moment. |
 
 ## Privacy
 
 Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write. It uses the
-internet for one thing: when you save a map, the server of the U.S. Geological Survey learns roughly which area you asked for. The app
+internet for one thing: when you download a map, the server of the U.S. Geological Survey learns roughly which area you asked for. The app
 does not ask for your location or your microphone.
 
 ## Your own map

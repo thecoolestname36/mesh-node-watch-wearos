@@ -143,7 +143,7 @@ fun MapScreen(
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (centre != null && !hasMap && lacksSheet && saving != Saving.Busy) MapButton("Save map", { onSaveMap(centre) })
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Node else Look.Text)
+                    MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Group else Look.Text)
                     MapButton("Nodes", onOpenNodes)
                 }
             }
@@ -300,7 +300,8 @@ private fun FieldView(
         toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, view) } }
         if (field != null) drawPicture(field, view) // the field's own map is the best there is
         // Several nodes can share one square of the grid that their places were rounded to.
-        (dots + groups.filter { it.isOnePlace }.flatMap { it.dots }).distinctBy { it.at to it.node.fix?.within }.forEach { drawWithin(it, view) }
+        dots.distinctBy { it.at to it.node.fix?.within }.forEach { drawWithin(it, if (it.isOwn) Look.Own else Look.Node, view) }
+        groups.filter { it.isOnePlace }.forEach { drawWithin(it.dots.first(), Look.Group, view) }
         // The names first, so that none covers a dot or a group.
         dots.forEach { drawName(it, view.toScreen(it.at), text) }
         groups.forEach { drawGroup(it, view.toScreen(it.at), text) }
@@ -355,11 +356,10 @@ private fun DrawScope.drawPicture(map: PlacedPicture, view: Viewport) {
 }
 
 /** The circle that a node is somewhere in, when it shares only an approximate place. */
-private fun DrawScope.drawWithin(dot: Dot, view: Viewport) {
+private fun DrawScope.drawWithin(dot: Dot, color: Color, view: Viewport) {
     val within = dot.node.fix?.within ?: return
     val radius = (within / dot.at.groundScale * view.scale).toFloat()
     val at = view.toScreen(dot.at)
-    val color = if (dot.isOwn) Look.Own else Look.Node
     drawCircle(color, radius, at, 0.12f * dot.opacity)
     drawCircle(color, radius, at, 0.6f * dot.opacity, Stroke(1.dp.toPx()))
 }
@@ -370,7 +370,7 @@ private fun DrawScope.drawGroup(group: Group, at: Offset, text: TextMeasurer) {
     val radius = maxOf(13.dp.toPx(), count.size.width / 2 + 6.dp.toPx())
     drawCircle(Look.Ground, radius + DOT_EDGE.toPx() / 2, at, group.opacity, Stroke(DOT_EDGE.toPx()))
     drawCircle(Look.Group, radius, at, group.opacity)
-    drawText(count, Look.Text, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
+    drawText(count, Look.Ground, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
 }
 
 private val Dot.opacity get() = if (isIdle) Look.IDLE_OPACITY else 1f

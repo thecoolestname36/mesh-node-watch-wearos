@@ -9,11 +9,11 @@ object Look {
     /** Woods at night. */
     val Ground = Color(0xFF0E150F)
 
-    /** Fern. */
-    val Node = Color(0xFF7DB56B)
+    /** Bark. */
+    val Node = Color(0xFFBA8A60)
 
-    /** Bark, for several nodes in one. */
-    val Group = Color(0xFF85603F)
+    /** Fern, for several nodes in one, and for what is new. */
+    val Group = Color(0xFF7DB56B)
 
     /** A lake: the one thing that is neither green nor brown, to be found at a glance. */
     val Own = Color(0xFF3E93B0)

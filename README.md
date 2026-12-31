@@ -1,90 +1,158 @@
 # Mesh Node
 
-A Wear OS app that is a watch interface for a radio on a mesh network. It works with Meshtastic® nodes: the watch
-connects straight to the radio and shows where the other nodes are, on a topographic map or on a map picture of your own.
-No phone or server is needed, and the internet only once for each place, to save its map.
+**See your mesh on your wrist.** Mesh Node is a Wear OS app that works with Meshtastic® nodes. Your watch connects straight to
+your radio over Bluetooth and shows where everybody is, on a map that works offline. You can read and write messages too. No
+phone, server or account is needed.
 
-This is an early version, and it is being built in steps. Everything below works in the Wear OS simulator, also pairing
-over Bluetooth with a simulated radio. It has not run on a real watch yet.
+> **Early version.** Everything described here works in the Wear OS simulator, including pairing with a simulated radio. It has
+> not run on a real watch yet, so expect rough edges.
 
-## What it does
+## What you can do with it
 
-- **Choose radio**: the app looks for radios nearby. Pick yours and type the PIN that it shows; you do that only once. To
-  change to another radio later, press "Radio" in the list of nodes. A radio talks to one app at a time over Bluetooth, so
-  disconnect the phone first.
-- **Map**: your nodes on your own picture of the field, north up, with your radio in the middle. Turn the bezel or
-  pinch to zoom, and drag to look around. Tap a node to read about it, or anywhere else to go back to yourself. Every node
-  shows the age of its position, and one that has not reported for six minutes is drawn faintly.
-- **Save map**: when there is no map of where you are, the app asks whether to save one. It fetches a detailed map of about
-  two miles, and two rougher ones around it. To prepare for another place, zoom out, drag to it and press "Save map" there.
-  Saved maps stay on the watch and work offline.
-- **Chat**: the messages of each channel and direct messages, and a button to write one with the keyboard of the watch or by
-  speaking, if your watch offers that. You see the text once more before it is sent. "Passed on" means that another node was
-  heard repeating it, "Delivered" that the receiver of a direct message confirmed it. A direct message is always encrypted
-  for its receiver. To write the first one, open the node. The watch keeps the last 200 messages.
-- **Nodes**: every node, nearest first, with its distance, battery, signal and hops.
-- **Channels**: whether each channel's key is private and whether your radio shares its location there, with a switch that
-  says whether the map and the node list show it.
+- **See everybody on the map**, with north up and your own radio in the middle. Each node shows its short name and how old its
+  position is. One that has not reported for six minutes fades.
+- **Save topographic maps** of where you are, or of where you are going, and use them without internet.
+- **Put your own map on top**, for example the plan of a playing field.
+- **Look up a node**: distance and direction, battery, signal, hops, and when it was last heard.
+- **Read and write messages** in your channels and in private, by typing or by speaking.
+- **Choose which channels** show up on the map.
 
-A radio does not remember on which channel a position came in. The app does, from the moment it first hears it. So when a
-channel is switched off, nodes whose channel is not known yet are hidden as well.
+## What you need
 
-It is connected only while the app is open, and it puts nothing onto the mesh but the messages that you write. A radio hands
-each message to one app only: what the watch receives does not reach your phone, and the other way around.
+- **A watch** with Wear OS 4 or newer. It is made for the Galaxy Watch6 Classic and the Galaxy Watch5 (44 mm). A new Watch5 comes
+  with Wear OS 3 and has to be updated first.
+- **A radio** with Meshtastic firmware 2.5.14 or newer and Bluetooth switched on. A radio with GPS is best, because your own place
+  on the map comes from the radio, not from the watch.
+- **A computer** to build and install the app. It is not in a store.
+
+## Installing
+
+1. Build the app, see [Building](#building).
+2. On the watch, switch on the developer options, and in them "ADB debugging" and "Wireless debugging". The watch and the computer
+   have to be on the same Wi-Fi. Google explains it step by step in
+   [Debug Wear OS over Wi-Fi](https://developer.android.com/training/wearables/get-started/debug-wifi).
+3. Under "Wireless debugging", choose "Pair new device". The watch shows a code and an address for pairing. Then go back one screen for
+   the address to connect to: its last number is a different one.
+
+   ```bash
+   adb pair <address for pairing>         # only the first time; asks for the code
+   adb connect <address to connect to>
+   adb install app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+## Getting started
+
+1. **Disconnect your phone from the radio.** A radio talks to one app at a time.
+2. **Open Mesh Node** and allow it to use Bluetooth.
+3. **Pick your radio** and type the PIN that its screen shows. A radio without a screen has a fixed PIN, 123456 unless you changed
+   it. You do this only once.
+4. **Save a map** when the app offers it. That needs internet: Wi-Fi, or your phone nearby.
+
+**Before you go somewhere without signal**, save its map at home: zoom out, drag to the place, zoom in and press "Save map".
+
+**Set your radio's GPS update interval to 10 seconds or less** if you want your own dot to follow you. The default is two minutes.
+
+## Using it
+
+| To do this | Do that |
+| --- | --- |
+| Zoom | Turn the bezel, or pinch |
+| Look around | Drag the map |
+| Go back to yourself | Tap an empty spot on the map |
+| Read about a node | Tap its dot, or press "Nodes" |
+| Write in a channel | "Chat", pick the channel, "Write" |
+| Write to one person | Open the node, "Direct messages", "Write" |
+| Hide a channel from the map | "Nodes", "Channels" |
+| Change to another radio | "Nodes", "Radio" |
+| Go back one screen | Swipe to the right |
+
+You always see a message once more before it is sent. Afterwards it says what became of it:
+
+| It says | It means |
+| --- | --- |
+| Sent | Your radio has it |
+| Passed on | Another node was heard repeating it |
+| Delivered | The person you wrote to has received it (direct messages only) |
+| Not confirmed | It may have gone out, but nobody was heard repeating it. Tap it to send it again. |
+| Not sent | It did not go out. Tap it to try again. |
+
+The app never sends a message again by itself.
+
+## Good to know
+
+- **Messages reach only one app.** What your watch receives does not show up on your phone, and the other way around.
+- **There are no alerts while the app is closed.** It is connected only while it is open.
+- **Direct messages are private.** They are encrypted for the person you write to. When your radio does not know that person's key
+  yet, the app tells you and does not send anything.
+- **Switching a channel off can hide more nodes than you expect.** The app learns on which channel a node reports when it first
+  hears it. Until then, it hides that node.
+- **Topographic maps cover the United States only.**
+- The watch keeps the last 200 messages.
+
+## When something does not work
+
+| Problem | Try this |
+| --- | --- |
+| Your radio is not in the list | Check that its Bluetooth is on, and that no phone or other app is connected to it. Some radios switch Bluetooth off when they use Wi-Fi. |
+| Pairing fails | The PIN has to be typed within 30 seconds. Try again: many radios show a new PIN each time. |
+| It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. |
+| Your own dot is missing | The radio has no GPS signal yet, or no GPS. |
+| Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
+| "Map not saved" | The watch has no internet at the moment. |
+
+## Privacy
+
+Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write. It uses the
+internet for one thing: when you save a map, the server of the U.S. Geological Survey learns roughly which area you asked for. The app
+does not ask for your location or your microphone.
+
+## Your own map
+
+You can build one picture of your own into the app. It is drawn on top of the topographic map.
+
+1. Make a KMZ file with one picture laid over the ground. In Google Earth: Add > Image Overlay, then save the overlay as KMZ. Its
+   place and rotation are used; anything else in the file is ignored.
+2. Put it in `maps/private/`, which Git ignores.
+3. Name it in `local.properties`, and build the app again:
+
+   ```properties
+   map.file=maps/private/my-field.kmz
+   ```
+
+Without a map of your own you get [maps/sample.kmz](maps/sample.kmz), a made-up field in the middle of the Atlantic Ocean.
 
 ## Building
 
-You need JDK 21 and the Android SDK with `platforms;android-37.0` and `build-tools;37.0.0`. Put the path of the SDK in
-`local.properties`, which Git ignores:
+You need JDK 21 and the Android SDK with `platforms;android-37.0` and `build-tools;37.0.0`. Tell Gradle where the SDK is, in a file
+named `local.properties`:
 
 ```properties
 sdk.dir=/home/you/Android/Sdk
 ```
 
 ```bash
-./gradlew testDebugUnitTest   # the automatic tests
-./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug       # makes app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest   # runs the automatic tests
 ```
 
-The app runs on Wear OS 4 and newer. It is made for the Galaxy Watch6 Classic, and for the Galaxy Watch5 (44 mm), which has
-to be updated first when it is new: it was sold with Wear OS 3.
-
-A debug build also installs "Mesh Node (network)", which reads a radio over the network instead of Bluetooth. That is for
-the Wear OS simulator, whose Bluetooth does not reach real radios. Name the radio in `local.properties`:
+**In the Wear OS simulator** you cannot reach a real radio over Bluetooth. For that there is a second entry in the app list, "Mesh Node
+(network)", which reaches a radio over Wi-Fi. Name the radio in `local.properties`:
 
 ```properties
 radio.host=192.0.2.10
 ```
 
-A radio talks to one app at a time over the network: connecting takes it over from any other.
+Messages that you send from the simulator are real. How the code is organised, and the rules for changing it, are in
+[AGENTS.md](AGENTS.md).
 
-## Setting up the radio
+## Credits and licence
 
-Your own dot comes from the radio's GPS. By default a radio takes a new position only every two minutes, so set its GPS
-update interval to 10 seconds or less if you want the dot to follow you.
+Mesh Node is free software under the GNU General Public License, version 3 or later: see [LICENSE](LICENSE). Some files come from the
+Meshtastic Android app: see [NOTICE.md](NOTICE.md). The topographic maps are "USGS Topo" from
+[The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey and are in the
+public domain.
 
-## Maps
-
-**Saved on the watch**: "USGS Topo" from
-[The National Map](https://www.usgs.gov/programs/national-geospatial-program/national-map) of the U.S. Geological Survey,
-with contours, trails, roads and water. It is in the public domain and covers the United States only. The app asks the
-server only when you save a map, and the server then learns roughly which area you want.
-
-**Built into the app**: one picture of your own, such as the plan of a playing field. It is drawn over the topographic map.
-It is a KMZ file with one picture laid over the ground (in Google Earth: Add > Image Overlay, then save the overlay as KMZ).
-Its place and rotation are used; anything else in the file is ignored. Without a choice that is
-[maps/sample.kmz](maps/sample.kmz), a made-up field in the middle of the Atlantic Ocean. Put your file in `maps/private/`,
-which Git ignores, and name it in `local.properties`:
-
-```properties
-map.file=maps/private/my-field.kmz
-```
-
-## Licence
-
-GPL-3.0-or-later, see [LICENSE](LICENSE). Some files come from the Meshtastic Android app; see [NOTICE.md](NOTICE.md).
-
-Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various
-licenses, see GitHub for details. No warranty is provided - use at your own risk.
+Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various licenses, see GitHub
+for details. No warranty is provided - use at your own risk.
 
 This project is not affiliated with or endorsed by the Meshtastic project.

@@ -1,0 +1,143 @@
+# AGENTS.md
+
+Guidance for coding agents that work in this repository. [README.md](README.md) is for people.
+
+## What this is
+
+Mesh Node is a Wear OS app: a watch interface for one Meshtastic radio, reached over Bluetooth without a phone, a server or an
+account. It shows the nodes on a map, lists nodes and channels, and reads and writes messages. Kotlin, Jetpack Compose for
+Wear OS, one Gradle module, no dependency injection, no database, no background service.
+
+**Keep it as simple as possible.** Where the official Android app has solved something, do what it does.
+
+## Layout
+
+Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
+
+| Folder | What is in it |
+| --- | --- |
+| (root) | `MainActivity`: creates everything and decides when the radio is connected |
+| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches show), `Bluetooth`, `Pairing`, `AndroidBond` |
+| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps) |
+| `settings/` | `Settings`: the chosen radio and what belongs to it, in SharedPreferences |
+| `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for the colours of the map |
+
+- `app/src/debug`: `NetworkActivity`, the same app over TCP instead of Bluetooth, for the simulator. Nothing else belongs there.
+- `app/src/test`: automatic tests that run without a device.
+- `maps/sample.kmz`: a made-up map. `maps/private/` and `local.properties` are ignored by Git.
+
+The radio is reached through the Meshtastic SDK (`org.meshtastic:sdk-*`). `radio/` must not know about the screens: later the
+watch may share its own GPS from the background.
+
+## Rules that must hold
+
+**The mesh**
+- Nothing goes onto the mesh unless the user pressed send for exactly that text. Only `Radio.send` may do it. No repeats, no
+  automatic answers, no position, no request to another node. Asking the radio itself for its node list is fine: that stays
+  between the app and the radio.
+- A direct message goes out with `sendDirectMessageEncrypted` only, so that a radio without the receiver's key refuses it.
+- Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
+  everybody can read it.
+- "Delivered" needs the receiver's own confirmation. "Passed on" is all that a repeated packet proves.
+
+**Privacy**
+- Never show, log or store a channel's key. Never log names, texts, places, the PIN or the address of the radio.
+- The internet is used by `SavedMaps` only, and only after the user asked for a map.
+- No location permission and no microphone permission. The own place comes from the radio's GPS.
+- The repository is meant to be shared: no real node names, positions, addresses, keys or private maps, not in tests or commit
+  messages either. Look at the whole diff for them before a commit.
+
+**Connection**
+- Connected only while the app can be seen, or while the input of the watch covers it (three minutes at most).
+
+**Name and licence**
+- GPL-3.0-or-later. New files start with `// SPDX-License-Identifier: GPL-3.0-or-later`.
+- Files copied from Meshtastic-Android keep their copyright header, say in it what was changed, and are listed in
+  [NOTICE.md](NOTICE.md).
+- "Meshtastic" may not be part of the app's name or icon. The trademark notice in README.md and NOTICE.md stays.
+
+## Commands
+
+```bash
+./gradlew testDebugUnitTest assembleDebug lintDebug --console=plain -q
+./gradlew testDebugUnitTest --tests '*RadioTest*' --console=plain -q
+```
+
+Run all three before a commit. The one lint warning that is accepted is `DataExtractionRules`; `NewerVersionAvailable` is a
+hint. JDK 21, not a runtime only: a missing compiler shows as "does not provide the required capabilities". `local.properties`
+needs `sdk.dir`; `map.file` and `radio.host` are optional, see README.md.
+
+## Testing
+
+Tests have names that say what must be true. These guard the rules above, so do not weaken them:
+- `RadioTest`: `nothing is sent onto the mesh by itself`, `without a connection a text is not sent, also not later`,
+  `a direct message is private, and counts as delivered only when its receiver says so`,
+  `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`
+- `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`
+- `PlacementTest`, `TopoSheetTest`: positions are checked against the official app's formula and against the numbering of web
+  map tiles, not against our own code
+
+When you fix a fault, first write the test that shows it, and see it fail.
+
+In the simulator:
+- Bluetooth works between simulated devices only. The maintainer keeps made-up radios for TCP and for the simulator's Bluetooth
+  outside the repository, in `~/mesh-node-test`, with a README. Use them, not a real radio, for anything that sends.
+- With a real radio print counts and the app's own words only, and take no pictures of the screen.
+- After a start the watch shows its welcome screen or watch face over the app: `adb shell settings put global
+  device_provisioned 1`, `adb shell settings put secure user_setup_complete 1`.
+- "Recents" reopens an activity with its old extras. Start with `-f 0x10008000` to get rid of them.
+- Check a changed screen at 450 x 450 and 480 x 480 pixels, on Wear OS 4 and on the newest version. They handle swiping back
+  differently.
+- Run one simulator at a time, and ask before starting a simulated phone.
+
+Say what was tested where: automatic test, simulator, real radio or real watch. No version has run on a real watch yet.
+
+## Traps
+
+**Radio and SDK**
+- A radio tells an app about its own GPS only when it also tells the mesh. `Radio` therefore asks for the node list every ten
+  seconds; the list starts with the radio's own latest position.
+- When 32 packets wait in a radio (firmware 2.7.26 over TCP, after some 17 minutes without an app), it sends its settings and
+  those packets, and then no longer listens. The SDK takes any packet for progress and waits ten minutes.
+  `Radio.awaitStall` starts over after ten seconds. Packets are read from `fromRadio`, because the SDK holds them back until the
+  connection is complete and drops them when it never is.
+- After the node list the SDK asks the radio one more question that can take ten seconds. That is no stall.
+- `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
+- `SendState.Acked` also comes when somebody only repeated a direct message. `MeshEvent.RoutingReport` tells who confirmed it.
+- Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none.
+- Only a live position packet says on which channel it came. Firmware 2.8 replays stored ones after connecting: received over
+  LoRa, but without `rx_rssi`.
+- Values that the navigation gets when it is built stay as they were. Screens must read state inside `composable { }`.
+
+**Android**
+- Android cuts the network, but not Bluetooth, of an app that another screen covers. Over TCP the connection drops while writing.
+- Pairing: the receiver for the PIN has to be registered before `createBond()`. A radio waits 30 seconds for the PIN.
+
+**Maps**
+- Everything is placed in web mercator (EPSG:3857), in metres at the equator. Multiply by `groundScale` for metres on the ground.
+- Ask the USGS server in that projection. For an area in degrees it draws a taller one without saying so. It reports its own
+  errors as text with status 200.
+- The tiles of openstreetmap.org may not be stored for offline use.
+
+## Style
+
+- Names and comments in plain words, for a reader who does not know the project. A comment says why, not what.
+- British spelling in code (`centre`, `colour`). About 140 characters a line at most.
+- Texts on the screen are short, in sentence case, and say what the user can do.
+- Distances in feet, and in miles from one mile on.
+- No new dependency without a good reason. Versions are in `gradle/libs.versions.toml`; the Meshtastic SDK follows the version
+  that the official Android app uses.
+- Remove what a change leaves unused.
+
+## Working here
+
+- Commit each finished step. The message says what the user gets, and why when that is not obvious.
+- Do not push, publish, or post anything anywhere without being asked, bug reports included.
+- Read the source of the firmware, the protobufs and the Android app before guessing how they behave. On the maintainer's machine
+  they are in `~/git/meshtastic`.
+- Ask when a decision is the user's: what the app does or shows, new permissions, anything that sends.
+
+## Not planned, or later
+
+- Later: the watch's own GPS as the position of the radio, the way the Android app shares the phone's.
+- Not planned: alerts while the app is closed, changing settings of the radio, waypoints, map tiles or a map library.

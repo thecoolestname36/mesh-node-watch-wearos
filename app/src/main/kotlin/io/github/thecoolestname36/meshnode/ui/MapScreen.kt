@@ -143,7 +143,7 @@ fun MapScreen(
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (centre != null && !hasMap && lacksSheet && saving != Saving.Busy) MapButton("Save map", { onSaveMap(centre) })
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Group else Look.Text)
+                    MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Node else Look.Text)
                     MapButton("Nodes", onOpenNodes)
                 }
             }
@@ -301,7 +301,7 @@ private fun FieldView(
         if (field != null) drawPicture(field, view) // the field's own map is the best there is
         // Several nodes can share one square of the grid that their places were rounded to.
         dots.distinctBy { it.at to it.node.fix?.within }.forEach { drawWithin(it, if (it.isOwn) Look.Own else Look.Node, view) }
-        groups.filter { it.isOnePlace }.forEach { drawWithin(it.dots.first(), Look.Group, view) }
+        groups.filter { it.isOnePlace }.forEach { drawWithin(it.dots.first(), Look.Node, view) }
         // The names first, so that none covers a dot or a group.
         dots.forEach { drawName(it, view.toScreen(it.at), text) }
         groups.forEach { drawGroup(it, view.toScreen(it.at), text) }
@@ -368,9 +368,9 @@ private fun DrawScope.drawWithin(dot: Dot, color: Color, view: Viewport) {
 private fun DrawScope.drawGroup(group: Group, at: Offset, text: TextMeasurer) {
     val count = text.measure(group.dots.size.toString(), GROUP_STYLE, maxLines = 1)
     val radius = maxOf(13.dp.toPx(), count.size.width / 2 + 6.dp.toPx())
-    drawCircle(Look.Ground, radius + DOT_EDGE.toPx() / 2, at, group.opacity, Stroke(DOT_EDGE.toPx()))
-    drawCircle(Look.Group, radius, at, group.opacity)
-    drawText(count, Look.Ground, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
+    drawCircle(Color.Black, radius, at, group.opacity)
+    drawCircle(Look.Node, radius, at, group.opacity, Stroke(2.dp.toPx()))
+    drawText(count, Look.Text, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
 }
 
 private val Dot.opacity get() = if (isIdle) Look.IDLE_OPACITY else 1f

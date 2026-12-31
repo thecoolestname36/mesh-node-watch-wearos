@@ -172,7 +172,7 @@ class RadioTest {
     }
 
     @Test
-    fun `a radio that forgets to tell its nodes is asked again, although it goes on passing messages`() = runBlocking {
+    fun `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`() = runBlocking {
         withTimeout(20.seconds) {
             val forgetful = FakeRadioTransport(TransportIdentity("fake:forgetful"))
             fun answer(build: FromRadio.Builder.() -> Unit) = forgetful.injectFrame(FromRadio.Builder().apply(build).build().toFrame())
@@ -199,22 +199,27 @@ class RadioTest {
                         }
                     }
                     answered = asked.size
-                    if (listRequests == 1) forgetful.injectPacket(textPacket(id = answered, from = 9, channel = 0, "chatter"))
+                    // Each is handed over once, to the connection that is about to stall.
+                    if (listRequests == 1 && asked.count { it.want_config_id == SETTINGS_ONLY } == 1) {
+                        forgetful.injectPacket(textPacket(id = 21, from = 9, channel = 0, "chatter"))
+                        forgetful.injectPacket(textPacket(id = 22, from = 9, channel = 0, "for you", to = 7))
+                    }
                     delay(50)
                 }
             }
 
             assertEquals(7, radio.mesh.first { it.link == Link.Connected && it.own != null }.ownNum)
             assertEquals(2, sent(forgetful).count { it.want_config_id == SETTINGS_ONLY }, "one new start was enough")
+            assertEquals(setOf(Chat.InChannel(0) to "chatter", Chat.With(9) to "for you"), messages.list.value.map { it.chat to it.text }.toSet())
             radioSide.cancelAndJoin()
             connection.cancelAndJoin()
         }
     }
 
-    private fun textPacket(id: Int, from: Int, channel: Int, text: String) = MeshPacket.Builder().also {
+    private fun textPacket(id: Int, from: Int, channel: Int, text: String, to: Int = NodeId.BROADCAST.raw) = MeshPacket.Builder().also {
         it.id = id
         it.from = from
-        it.to = NodeId.BROADCAST.raw
+        it.to = to
         it.channel = channel
         it.rx_time = 1000
         it.decoded = Data.Builder().also { data ->

@@ -199,9 +199,20 @@ class Radio(
                 .retry { it is RadioSessionOverflowException } // the SDK starts a new session, with a full list
                 .collect { event ->
                     state.update { it.after(event) }
-                    event.textMessage(state.value.ownNum, secondsSince1970())?.let(messages::add)
                     ((event as? RadioSessionEvent.Event)?.event as? MeshEvent.RoutingReport)?.let(::note)
                 }
+        }
+        launch {
+            // Packets are taken from what comes in, not from the session. A radio hands over what waited for an app only
+            // once, and the SDK holds that back until the connection is complete: with a stall it would be lost.
+            var ownNum = state.value.ownNum
+            client.fromRadio.collect { message ->
+                message.my_info?.let { ownNum = it.my_node_num }
+                message.packet?.let { packet ->
+                    packet.textMessage(ownNum, secondsSince1970())?.let(messages::add)
+                    state.update { it.heard(packet) }
+                }
+            }
         }
         launch { client.connection.collect { now -> state.update { it.copy(link = now.toLink()) } } }
         launch {

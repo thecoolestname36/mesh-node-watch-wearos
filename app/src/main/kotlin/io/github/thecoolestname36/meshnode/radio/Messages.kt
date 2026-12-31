@@ -6,9 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
+import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.NodeId
-import org.meshtastic.sdk.RadioSessionEvent
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -151,22 +151,21 @@ private fun Message.settled() = when (delivery) {
 }
 
 /** The text that somebody else wrote to a whole channel or to us alone, or null when this is something else. */
-fun RadioSessionEvent.textMessage(ownNum: Int?, now: Int): Message? {
-    val packet = (this as? RadioSessionEvent.Packet)?.packet ?: return null
-    val data = packet.decoded ?: return null
-    if (data.portnum != PortNum.TEXT_MESSAGE_APP || packet.from == ownNum) return null
-    val chat = when (packet.to) {
-        NodeId.BROADCAST.raw -> Chat.InChannel(packet.channel)
-        ownNum -> Chat.With(packet.from)
+fun MeshPacket.textMessage(ownNum: Int?, now: Int): Message? {
+    val data = decoded ?: return null
+    if (data.portnum != PortNum.TEXT_MESSAGE_APP || from == ownNum) return null
+    val chat = when (to) {
+        NodeId.BROADCAST.raw -> Chat.InChannel(channel)
+        ownNum -> Chat.With(from)
         else -> return null
     }
     val text = data.payload.utf8()
     return Message(
-        id = packet.id,
+        id = id,
         chat = chat,
-        from = packet.from,
+        from = from,
         text = if (data.emoji != 0) "Reacted $text" else text,
-        time = packet.rx_time?.takeIf { it != 0 } ?: now,
+        time = rx_time?.takeIf { it != 0 } ?: now,
     )
 }
 

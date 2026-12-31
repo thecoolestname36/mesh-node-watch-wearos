@@ -12,7 +12,6 @@ import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.NodeId
-import org.meshtastic.sdk.RadioSessionEvent
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -118,19 +117,15 @@ class MessagesTest {
     }
 
     private fun packet(from: Int = 9, to: Int = NodeId.BROADCAST.raw, port: PortNum = PortNum.TEXT_MESSAGE_APP, emoji: Int = 0) =
-        RadioSessionEvent.Packet(
-            sessionId = 1,
-            sequence = 1,
-            packet = MeshPacket.Builder().also {
-                it.id = 1
-                it.from = from
-                it.to = to
-                it.channel = 2
-                it.decoded = Data.Builder().also { data ->
-                    data.portnum = port
-                    data.payload = "Hi".encodeUtf8()
-                    data.emoji = emoji
-                }.build()
-            }.build(),
-        )
+        MeshPacket.Builder().also {
+            it.id = 1
+            it.from = from
+            it.to = to
+            it.channel = 2
+            it.decoded = Data.Builder().also { data ->
+                data.portnum = port
+                data.payload = "Hi".encodeUtf8()
+                data.emoji = emoji
+            }.build()
+        }.build()
 }

@@ -78,12 +78,13 @@ fun Mesh.after(event: RadioSessionEvent): Mesh = when (event) {
     // Asked for to learn where this radio is now. Newer firmware leaves the positions of the others out.
     is RadioSessionEvent.NodeDbRefreshed -> ownNum?.let { event.nodes[NodeId(it)] }?.let { with(it) } ?: this
 
-    is RadioSessionEvent.Packet ->
-        if (event.packet.isLivePosition()) copy(fixChannels = fixChannels + (event.packet.from to event.packet.channel)) else this
-
     // Names of channels can depend on the settings, so they are read again with the next session.
     else -> this
 }
+
+/** The mesh after the radio passed on [packet]. */
+fun Mesh.heard(packet: MeshPacket): Mesh =
+    if (packet.isLivePosition()) copy(fixChannels = fixChannels + (packet.from to packet.channel)) else this
 
 private fun Mesh.with(node: NodeInfo) = copy(nodes = nodes + (node.num to node.toNode(nodes[node.num])))
 

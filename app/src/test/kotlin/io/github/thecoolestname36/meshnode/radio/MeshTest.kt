@@ -72,14 +72,14 @@ class MeshTest {
 
     @Test
     fun `a live position tells its channel`() {
-        val mesh = Mesh().after(ready(node(OTHER, "ANN"))).after(packet(channel = 1, rssi = -80))
+        val mesh = Mesh().after(ready(node(OTHER, "ANN"))).heard(packet(channel = 1, rssi = -80))
 
         assertEquals(mapOf(OTHER to 1), mesh.fixChannels)
     }
 
     @Test
     fun `a position from an MQTT server is live too`() {
-        val mesh = Mesh().after(ready(node(OTHER, "ANN"))).after(packet(channel = 2, rssi = null, TransportMechanism.TRANSPORT_MQTT))
+        val mesh = Mesh().after(ready(node(OTHER, "ANN"))).heard(packet(channel = 2, rssi = null, TransportMechanism.TRANSPORT_MQTT))
 
         assertEquals(mapOf(OTHER to 2), mesh.fixChannels)
     }
@@ -88,9 +88,9 @@ class MeshTest {
     fun `replayed positions, empty positions and other packets do not tell a channel`() {
         val before = Mesh(fixChannels = mapOf(OTHER to 1)).after(ready(node(OTHER, "ANN")))
 
-        assertEquals(before, before.after(packet(channel = 0, rssi = null)))
-        assertEquals(before, before.after(packet(channel = 0, rssi = -80, payload = position(0.0, 0.0, 5))))
-        assertEquals(before, before.after(packet(channel = 0, rssi = -80, port = PortNum.TEXT_MESSAGE_APP)))
+        assertEquals(before, before.heard(packet(channel = 0, rssi = null)))
+        assertEquals(before, before.heard(packet(channel = 0, rssi = -80, payload = position(0.0, 0.0, 5))))
+        assertEquals(before, before.heard(packet(channel = 0, rssi = -80, port = PortNum.TEXT_MESSAGE_APP)))
     }
 
     @Test
@@ -173,20 +173,16 @@ class MeshTest {
         transport: TransportMechanism = TransportMechanism.TRANSPORT_LORA,
         port: PortNum = PortNum.POSITION_APP,
         payload: Position = position(45.0, -30.0, time = 100),
-    ) = RadioSessionEvent.Packet(
-        sessionId = 1,
-        sequence = 1,
-        packet = MeshPacket.Builder().also {
-            it.from = OTHER
-            it.channel = channel
-            it.rx_rssi = rssi
-            it.transport_mechanism = transport
-            it.decoded = Data.Builder().also { data ->
-                data.portnum = port
-                data.payload = Position.ADAPTER.encodeByteString(payload)
-            }.build()
-        }.build(),
-    )
+    ) = MeshPacket.Builder().also {
+        it.from = OTHER
+        it.channel = channel
+        it.rx_rssi = rssi
+        it.transport_mechanism = transport
+        it.decoded = Data.Builder().also { data ->
+            data.portnum = port
+            data.payload = Position.ADAPTER.encodeByteString(payload)
+        }.build()
+    }.build()
 
     private fun channel(index: Int, role: Channel.Role, name: String, key: ByteArray, precision: Int?) = Channel.Builder().also {
         it.index = index

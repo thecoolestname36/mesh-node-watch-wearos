@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
@@ -15,22 +16,26 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Node
 import io.github.thecoolestname36.meshnode.radio.distanceTo
 import io.github.thecoolestname36.meshnode.radio.nearestFirst
+import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.shown
 
-/** The nodes that the map can show, nearest first, and the way to the channels and to another radio. */
+/** The nodes that the map can show, nearest first, and the way to what the map shows and to another radio. */
 @Composable
 fun NodesScreen(
     mesh: Mesh,
     hiddenChannels: Set<Int>,
+    maxAge: MaxAge,
     now: Int,
     radioName: String?,
     onOpenNode: (Int) -> Unit,
-    onOpenChannels: () -> Unit,
+    onOpenFilter: () -> Unit,
     onOpenRadio: (() -> Unit)?,
 ) {
     val list = rememberTransformingLazyColumnState()
@@ -46,11 +51,11 @@ fun NodesScreen(
             item {
                 val off = mesh.channels.count { it.index in hiddenChannels }
                 Button(
-                    onClick = onOpenChannels,
+                    onClick = onOpenFilter,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
-                    secondaryLabel = if (off > 0) ({ Text("$off not on the map") }) else null,
-                    label = { Text("Channels") },
+                    secondaryLabel = { Text(maxAgeText(maxAge) + if (off == 0) "" else if (off == 1) ", 1 channel off" else ", $off channels off") },
+                    label = { Text("Show on map") },
                 )
             }
             if (onOpenRadio != null) {
@@ -65,17 +70,40 @@ fun NodesScreen(
                 }
             }
             items(nodes, key = { it.num }) { node ->
-                FilledTonalButton(
-                    onClick = { onOpenNode(node.num) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
-                    secondaryLabel = { Text(mesh.placeText(node, now)) },
-                    label = { Text(node.longName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                )
+                NodeButton(mesh, node, now, shape, onOpenNode)
             }
         }
     }
 }
+
+/** The nodes that share the place of node [num], so that the map cannot show them apart. */
+@Composable
+fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, now: Int, onOpenNode: (Int) -> Unit) {
+    val list = rememberTransformingLazyColumnState()
+    val shape = rememberTransformationSpec()
+    val place = mesh.nodes[num]?.fix?.place
+    val nodes = mesh.onMap(hiddenChannels, maxAge, now).filter { it.fix?.place == place }.sortedByDescending { it.fix?.time }
+    ScreenScaffold(list) { padding ->
+        TransformingLazyColumn(state = list, contentPadding = padding) {
+            item {
+                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                    Text("${nodes.size} at this place")
+                }
+            }
+            items(nodes, key = { it.num }) { node -> NodeButton(mesh, node, now, shape, onOpenNode) }
+        }
+    }
+}
+
+@Composable
+private fun TransformingLazyColumnItemScope.NodeButton(mesh: Mesh, node: Node, now: Int, shape: TransformationSpec, onOpen: (Int) -> Unit) =
+    FilledTonalButton(
+        onClick = { onOpen(node.num) },
+        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+        transformation = SurfaceTransformation(shape),
+        secondaryLabel = { Text(mesh.placeText(node, now)) },
+        label = { Text(node.longName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    )
 
 /** How far a node is and how old that is, as far as it is known. */
 private fun Mesh.placeText(node: Node, now: Int): String {

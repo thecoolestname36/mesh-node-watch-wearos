@@ -51,6 +51,7 @@ private fun Mesh.facts(node: Node, now: Int): List<Pair<String, String>> {
         "Short name" to node.shortName,
         if (isOwn) null else "Distance" to (distance ?: "Not known"),
         "Position" to (node.fix?.let { agoText(it.time, now) } ?: "None"),
+        node.fix?.within?.let { "Approximate" to "Within ${distanceText(it)}" },
         courseOf(node)?.let { "Moving" to courseText(it) },
         "Battery" to when {
             node.battery?.pluggedIn == true -> "Plugged in"

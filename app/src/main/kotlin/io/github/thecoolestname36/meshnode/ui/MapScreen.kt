@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,13 +75,16 @@ import io.github.thecoolestname36.meshnode.map.Viewport
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.map.readPicture
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
+import io.github.thecoolestname36.meshnode.map.groupsOf
 import io.github.thecoolestname36.meshnode.map.toWorld
 import io.github.thecoolestname36.meshnode.radio.Link
+import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Node
-import io.github.thecoolestname36.meshnode.radio.shown
+import io.github.thecoolestname36.meshnode.radio.onMap
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -91,9 +95,12 @@ fun MapScreen(
     saved: SavedMaps,
     mesh: Mesh,
     hiddenChannels: Set<Int>,
+    maxAge: MaxAge,
     now: Int,
     unread: Int,
     onOpenNode: (Int) -> Unit,
+    /** For nodes at the same place, given one of them. */
+    onOpenPlace: (Int) -> Unit,
     onOpenNodes: () -> Unit,
     onOpenChat: () -> Unit,
     onSaveMap: (WorldPoint) -> Unit,
@@ -112,7 +119,7 @@ fun MapScreen(
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
             if (centre != null && state != MapState.Loading) {
-                FieldView(field, saved, sheets, centre, follows = chosen == null, onCentre = { chosen = it }, mesh, mesh.shown(hiddenChannels), now, onOpenNode)
+                FieldView(field, saved, sheets, centre, follows = chosen == null, onCentre = { chosen = it }, mesh, mesh.onMap(hiddenChannels, maxAge, now), now, onOpenNode, onOpenPlace)
             }
             val line = when {
                 saving == Saving.Busy -> "Saving map"
@@ -167,6 +174,13 @@ private val WorldPointSaver = listSaver<WorldPoint?, Double>(
     restore = { if (it.isEmpty()) null else WorldPoint(it[0], it[1]) },
 )
 
+/** Nodes that would cover each other on the map. */
+private class Group(val dots: List<Dot>) {
+    val at = WorldPoint(dots.sumOf { it.at.east } / dots.size, dots.sumOf { it.at.north } / dots.size)
+    val isOnePlace = dots.all { it.at == dots.first().at }
+    val opacity = if (dots.all { it.isIdle }) Look.IDLE_OPACITY else 1f
+}
+
 /** A node on the map. */
 private class Dot(val node: Node, val at: WorldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?, val course: Float?)
 
@@ -182,6 +196,7 @@ private fun FieldView(
     others: List<Node>,
     now: Int,
     onOpenNode: (Int) -> Unit,
+    onOpenPlace: (Int) -> Unit,
 ) = BoxWithConstraints {
     val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     // Pixels for each metre on the ground. It opens at 150 m, or 490 ft, across, or wider where the map is too rough for that.
@@ -213,11 +228,16 @@ private fun FieldView(
         val age = ageText(fix.time, now).takeUnless { node === own && it == "now" }
         return Dot(node, fix.place.toWorld(), node === own, isIdle(fix.time, now), age, mesh.courseOf(node)?.degrees?.toFloat())
     }
-    // The own dot is drawn last, so that no other one covers it. Idle ones come first.
-    val dots = others.mapNotNull(::dot).sortedBy { !it.isIdle } + listOfNotNull(own?.let(::dot))
+    // On a field everybody keeps the own name, however close. Seen from further away, names would only cover each other.
+    val reach = if (size.minDimension / zoom < FIELD) 0.0 else with(LocalDensity.current) { GROUP_REACH.toPx() } / view.scale
+    val (alone, together) = groupsOf(others.sortedBy { it.num }.mapNotNull(::dot), reach, GROUP_LEAST) { it.at }.partition { it.size == 1 }
+    val groups = together.map(::Group)
+    // The own dot is never in a group, and is drawn last, so that no other one covers it. Idle ones come first.
+    val dots = alone.flatten().sortedBy { !it.isIdle } + listOfNotNull(own?.let(::dot))
 
     val latestView by rememberUpdatedState(view)
     val latestDots by rememberUpdatedState(dots)
+    val latestGroups by rememberUpdatedState(groups)
     val latestFollows by rememberUpdatedState(follows)
     val text = rememberTextMeasurer(cacheSize = 64)
     val window = LocalView.current
@@ -225,7 +245,7 @@ private fun FieldView(
     Canvas(
         Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "Map with ${dots.size} nodes" }
+            .semantics { contentDescription = "Map with ${dots.size + groups.sumOf { it.dots.size }} nodes in ${groups.size} groups" }
             .onRotaryScrollEvent {
                 // Clockwise, which moves a list down, makes the map larger.
                 zoomTo(latestView.scale * exp(it.verticalScrollPixels / ZOOM_PIXELS) / latestView.centre.groundScale)
@@ -251,20 +271,34 @@ private fun FieldView(
             }
             .pointerInput(Unit) {
                 detectTapGestures { tap ->
-                    val touched = latestDots.minByOrNull { (latestView.toScreen(it.at) - tap).getDistance() }
-                        ?.takeIf { (latestView.toScreen(it.at) - tap).getDistance() <= TOUCH_RADIUS.toPx() }
-                    if (touched != null) {
-                        onOpenNode(touched.node.num)
-                    } else {
-                        onCentre(null)
+                    fun away(at: WorldPoint) = (latestView.toScreen(at) - tap).getDistance()
+                    val dot = latestDots.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
+                    val group = latestGroups.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
+                    when {
+                        group != null && (dot == null || away(group.at) <= away(dot.at)) ->
+                            if (group.isOnePlace) {
+                                onOpenPlace(group.dots.first().node.num)
+                            } else {
+                                // Near enough that the group fills most of the screen, and falls apart.
+                                val spread = group.dots.maxOf { hypot(it.at.east - group.at.east, it.at.north - group.at.north) }
+                                val fits = size.width * 0.35 / spread
+                                zoomTo(maxOf(fits, latestView.scale * 1.5) / group.at.groundScale)
+                                onCentre(group.at)
+                            }
+
+                        dot != null -> onOpenNode(dot.node.num)
+                        else -> onCentre(null)
                     }
                 }
             },
     ) {
         toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, view) } }
         if (field != null) drawPicture(field, view) // the field's own map is the best there is
-        // Two rounds, so that no name covers a dot.
+        // Several nodes can share one square of the grid that their places were rounded to.
+        (dots + groups.filter { it.isOnePlace }.flatMap { it.dots }).distinctBy { it.at to it.node.fix?.within }.forEach { drawWithin(it, view) }
+        // The names first, so that none covers a dot or a group.
         dots.forEach { drawName(it, view.toScreen(it.at), text) }
+        groups.forEach { drawGroup(it, view.toScreen(it.at), text) }
         dots.forEach { drawDot(it, view.toScreen(it.at)) }
     }
 }
@@ -313,6 +347,25 @@ private fun DrawScope.drawPicture(map: PlacedPicture, view: Viewport) {
             colorFilter = ColorFilter.tint(Color(brightness, brightness, brightness), BlendMode.Modulate),
         )
     }
+}
+
+/** The circle that a node is somewhere in, when it shares only an approximate place. */
+private fun DrawScope.drawWithin(dot: Dot, view: Viewport) {
+    val within = dot.node.fix?.within ?: return
+    val radius = (within / dot.at.groundScale * view.scale).toFloat()
+    val at = view.toScreen(dot.at)
+    val color = if (dot.isOwn) Look.Own else Look.Node
+    drawCircle(color, radius, at, 0.12f * dot.opacity)
+    drawCircle(color, radius, at, 0.6f * dot.opacity, Stroke(1.dp.toPx()))
+}
+
+/** How many nodes there are around this place. */
+private fun DrawScope.drawGroup(group: Group, at: Offset, text: TextMeasurer) {
+    val count = text.measure(group.dots.size.toString(), GROUP_STYLE, maxLines = 1)
+    val radius = maxOf(13.dp.toPx(), count.size.width / 2 + 6.dp.toPx())
+    drawCircle(Look.Ground, radius + DOT_EDGE.toPx() / 2, at, group.opacity, Stroke(DOT_EDGE.toPx()))
+    drawCircle(Look.Node, radius, at, group.opacity)
+    drawText(count, Look.Ground, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
 }
 
 private val Dot.opacity get() = if (isIdle) Look.IDLE_OPACITY else 1f
@@ -367,6 +420,15 @@ private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
 
 private val NAME_STYLE = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
 private val AGE_STYLE = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+private val GROUP_STYLE = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+
+/** The official Android app takes ten within 50 pixels. On a watch, names cover each other sooner. */
+private const val GROUP_LEAST = 4
+private val GROUP_REACH = 36.dp
+
+/** In metres from side to side of the screen. */
+private const val FIELD = 500
+
 private val DOT_RADIUS = 7.dp
 private val DOT_EDGE = 3.dp
 private val ARROW = 7.dp

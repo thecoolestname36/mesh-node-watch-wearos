@@ -15,6 +15,21 @@ fun Mesh.shown(hidden: Set<Int>): List<Node> {
     return others.filter { node -> fixChannels[node.num].let { it != null && it !in hidden } }
 }
 
+/** How old a position may be to show on the map. The steps are those of the official Android app. */
+enum class MaxAge(val seconds: Int) {
+    Hour(3600),
+    EightHours(8 * 3600),
+    Day(86_400),
+    TwoDays(2 * 86_400),
+    Any(Int.MAX_VALUE),
+}
+
+/** Those of [shown] that have a position, and one that is not older than [maxAge]. The node list shows the others too. */
+fun Mesh.onMap(hidden: Set<Int>, maxAge: MaxAge, now: Int): List<Node> = shown(hidden).filter { node ->
+    val time = node.fix?.let { if (it.time != 0) it.time else node.lastHeard }
+    time != null && now - time <= maxAge.seconds
+}
+
 /** Nearest first; nodes without a distance come last, the one heard most recently first. */
 fun Mesh.nearestFirst(nodes: List<Node>): List<Node> =
     nodes.sortedWith(compareBy<Node, Double?>(nullsLast()) { distanceTo(it) }.thenByDescending { it.lastHeard })

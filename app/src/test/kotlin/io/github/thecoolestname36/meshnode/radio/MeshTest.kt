@@ -85,6 +85,27 @@ class MeshTest {
     }
 
     @Test
+    fun `an approximate place says how far off it can be, also when only its rounding tells`() {
+        fun within(latitude: Int, longitude: Int, bits: Int = 0) = Mesh().after(
+            ready(node(OTHER, "ANN", Position.Builder().also {
+                it.latitude_i = latitude
+                it.longitude_i = longitude
+                it.precision_bits = bits
+            }.build())),
+        ).nodes[OTHER]?.fix?.within
+        fun rounded(coordinate: Int, bits: Int) = (coordinate and (-1 shl (32 - bits))) + (1 shl (31 - bits)) // as firmware does it
+
+        // The radii are those of the official app.
+        mapOf(10 to 23345.48, 13 to 2918.18, 15 to 729.54, 19 to 45.59).forEach { (bits, metres) ->
+            assertEquals(metres, within(rounded(451_234_567, bits), rounded(-301_234_567, bits))!!, absoluteTolerance = metres / 1000)
+        }
+        assertEquals(2918.18, within(451_234_567, -301_234_567, bits = 13)!!, absoluteTolerance = 3.0)
+        assertEquals(null, within(451_234_567, -301_234_567))
+        assertEquals(null, within(451_234_567, -301_234_567, bits = 32))
+        assertEquals(null, within(rounded(451_234_567, 13), -301_234_567), "only one of the two looks rounded")
+    }
+
+    @Test
     fun `a node that moves tells where it is heading`() {
         val mesh = Mesh().after(ready(node(OTHER, "ANN", position(45.0, -30.0, 100))))
             .heard(packet(channel = 0, rssi = -80, payload = moving(track = 13_550_000, speed = 5, time = 100)))

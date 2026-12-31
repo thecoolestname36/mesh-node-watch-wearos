@@ -30,6 +30,19 @@ class ShownTest {
     fun `a switch of a channel that the radio no longer has does nothing`() = assertEquals(listOf(2, 3, 4, 5), shown(7))
 
     @Test
+    fun `the map leaves out old positions and nodes without one`() {
+        val now = 1_000_000
+        fun at(time: Int, heard: Int = now) = node(0, 45.0, heard).copy(fix = Fix(LatLng(45.0, -30.0), time))
+        val nodes = listOf(at(now - 3600), at(now - 3601), at(now - 200_000), at(0, heard = now - 60), at(0, heard = 0), node(0, null, now))
+        val mesh = Mesh(nodes = nodes.mapIndexed { num, node -> num to node.copy(num = num) }.toMap())
+        fun onMap(maxAge: MaxAge) = mesh.onMap(emptySet(), maxAge, now).map { it.num }
+
+        assertEquals(listOf(0, 3), onMap(MaxAge.Hour))
+        assertEquals(listOf(0, 1, 3), onMap(MaxAge.TwoDays))
+        assertEquals(listOf(0, 1, 2, 3, 4), onMap(MaxAge.Any))
+    }
+
+    @Test
     fun `the nearest comes first, and nodes without a place come last`() =
         assertEquals(listOf(3, 2, 5, 4), mesh.nearestFirst(mesh.shown(emptySet())).map { it.num })
 

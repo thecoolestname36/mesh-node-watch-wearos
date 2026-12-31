@@ -64,7 +64,10 @@ phone, server or account is needed.
 | Read about a node | Tap its dot, or press "Nodes" |
 | Write in a channel | "Chat", pick the channel, "Write" |
 | Write to one person | Open the node, "Direct messages", "Write" |
-| Hide a channel from the map | "Nodes", "Channels" |
+| See who is behind a number | Tap it: the map moves closer, or lists the nodes that are at one place |
+| See how exact a place is | A circle means that the node shares only roughly where it is: somewhere inside |
+| Choose how old positions may be | "Nodes", "Show on map", "Positions from". At first it is the last day |
+| Hide a channel from the map | "Nodes", "Show on map" |
 | Change to another radio | "Nodes", "Radio" |
 | Go back one screen | Swipe to the right |
 | Leave the app | Press the watch's button. A swipe on the map moves the map and never closes the app |

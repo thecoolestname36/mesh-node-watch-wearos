@@ -57,8 +57,13 @@ data class Node(
     val hasKey: Boolean = false,
 )
 
-/** Where a node was, and when, in seconds since 1970; 0 when the node did not say. */
-data class Fix(val place: LatLng, val time: Int)
+/**
+ * Where a node was, and when, in seconds since 1970; 0 when the node did not say.
+ *
+ * @param within how far away, in metres, the node may really have been because it shares only an approximate place, or
+ *   null when it shares what its GPS says
+ */
+data class Fix(val place: LatLng, val time: Int, val within: Double? = null)
 
 /** Which way a node was moving, clockwise from north, and when. That is not where its owner looked. */
 data class Course(val degrees: Double, val kilometresPerHour: Int, val time: Int)
@@ -104,6 +109,19 @@ fun Mesh.heard(packet: MeshPacket): Mesh {
     )
 }
 
+/**
+ * How far off an approximate place can be, in metres: half a step of the grid it was rounded to.
+ *
+ * Firmware keeps the first bits of each coordinate and moves the place to the middle of its square. Only a live packet says
+ * how many bits, because radios with firmware 2.7 do not store it. But the middle of a square is easy to tell: after those
+ * bits comes a one, and then only zeros, in both coordinates alike. By chance that happens once in 16 million places.
+ */
+private fun Position.within(): Double? {
+    val zeros = latitude_i?.countTrailingZeroBits()?.takeIf { it == longitude_i?.countTrailingZeroBits() } ?: 0
+    val bits = if (precision_bits != 0) precision_bits else 31 - zeros
+    return if (bits in APPROXIMATE_BITS) (1 shl (31 - bits)) * METRES_PER_STEP else null
+}
+
 /** Standing still, a GPS makes up a direction, so it counts only at walking speed. */
 private fun Position.course(): Course? {
     val track = ground_track ?: return null
@@ -125,7 +143,7 @@ private fun NodeInfo.toNode(before: Node?): Node {
         viaMqtt = via_mqtt,
         lastHeard = last_heard,
         // A radio without a GPS fix reports 0,0: the last place it knew is still the best answer, and its age shows.
-        fix = position?.let { p -> p.toLatLng()?.let { Fix(it, p.time) } } ?: before?.fix,
+        fix = position?.let { p -> p.toLatLng()?.let { Fix(it, p.time, p.within()) } } ?: before?.fix,
         hasKey = (user?.public_key?.size ?: 0) == PUBLIC_KEY_BYTES,
     )
 }
@@ -174,6 +192,12 @@ private val PUBLIC_KEY =
         .map(Int::toByte).toByteArray()
 
 private const val PRECISE_BITS = 32
+
+/** What firmware rounds to, as in the official app. Any finer is as good as precise. */
+private val APPROXIMATE_BITS = 10..19
+
+/** A coordinate counts in 0.0000001 degree. This is that much of latitude. */
+private const val METRES_PER_STEP = 0.0111319490793
 
 /** In km/h, as radios tell it. */
 private const val WALKING = 2

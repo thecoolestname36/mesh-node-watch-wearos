@@ -115,6 +115,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
 - `SendState.Acked` also comes when somebody only repeated a direct message. `MeshEvent.RoutingReport` tells who confirmed it.
 - Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none.
+- Most places on a public channel are rounded to a grid. Firmware 2.7 does not store how coarsely, so `Position.within` tells it
+  from the pattern of the coordinates: checked against 111 real places, 99 of them rounded and none unclear.
 - Only a live position packet carries a direction (`ground_track`); the radio does not keep it. It is in 0.00001 degree, not in
   1/100 as the protobuf says, and is where a node moves, not where it looks. Without speed a GPS makes it up.
 - Only a live position packet says on which channel it came. Firmware 2.8 replays stored ones after connecting: received over

@@ -16,20 +16,41 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.radio.LocationSharing
+import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.MeshChannel
 
-/** The radio's channels, and a switch for each that says whether the map and the node list show it. */
+/**
+ * What the map shows: how old a position may be, and a switch for each of the radio's channels, which the node list
+ * follows too.
+ */
 @Composable
-fun ChannelsScreen(mesh: Mesh, hidden: Set<Int>, onShow: (channel: Int, shown: Boolean) -> Unit, onShowAll: () -> Unit) {
+fun FilterScreen(
+    mesh: Mesh,
+    hidden: Set<Int>,
+    maxAge: MaxAge,
+    onMaxAge: (MaxAge) -> Unit,
+    onShow: (channel: Int, shown: Boolean) -> Unit,
+    onShowAll: () -> Unit,
+) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
-                    Text(if (mesh.channels.isEmpty()) "No channels yet" else "Show on map")
+                    Text("Show on map")
                 }
+            }
+            item {
+                // Each press takes the next one: there are only five.
+                Button(
+                    onClick = { onMaxAge(MaxAge.entries[(maxAge.ordinal + 1) % MaxAge.entries.size]) },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    transformation = SurfaceTransformation(shape),
+                    secondaryLabel = { Text(maxAgeText(maxAge)) },
+                    label = { Text("Positions from") },
+                )
             }
             items(mesh.channels, key = { it.index }) { channel ->
                 SwitchButton(
@@ -47,7 +68,7 @@ fun ChannelsScreen(mesh: Mesh, hidden: Set<Int>, onShow: (channel: Int, shown: B
                         onClick = onShowAll,
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                         transformation = SurfaceTransformation(shape),
-                    ) { Text("Show all") }
+                    ) { Text("All channels") }
                 }
             }
         }

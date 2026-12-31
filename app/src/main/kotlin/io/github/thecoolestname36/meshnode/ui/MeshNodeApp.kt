@@ -47,6 +47,7 @@ fun MeshNodeApp(
     val mesh by radio.mesh.collectAsStateWithLifecycle()
     val texts by messages.list.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
+    val maxAge by settings.maxAge.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
     val now by secondsSince1970()
     MaterialTheme {
@@ -59,9 +60,10 @@ fun MeshNodeApp(
                 val openNode = { num: Int -> screens.navigate("node/$num") }
                 composable("map") {
                     MapScreen(
-                        map, savedMaps, mesh, hidden, now,
+                        map, savedMaps, mesh, hidden, maxAge, now,
                         unread = texts.count { !it.isRead },
                         openNode,
+                        onOpenPlace = { num -> screens.navigate("place/$num") },
                         onOpenNodes = { screens.navigate("nodes") },
                         onOpenChat = { screens.navigate("chat") },
                         onSaveMap,
@@ -69,10 +71,13 @@ fun MeshNodeApp(
                 }
                 composable("nodes") {
                     NodesScreen(
-                        mesh, hidden, now, chosen?.name, openNode,
-                        onOpenChannels = { screens.navigate("channels") },
+                        mesh, hidden, maxAge, now, chosen?.name, openNode,
+                        onOpenFilter = { screens.navigate("filter") },
                         onOpenRadio = bluetooth?.let { { screens.navigate("radio") } },
                     )
+                }
+                composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
+                    PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
                 }
                 composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
                     val num = it.arguments!!.getInt("num")
@@ -107,7 +112,7 @@ fun MeshNodeApp(
                 composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
                     showChat(Chat.With(it.arguments!!.getInt("node")))
                 }
-                composable("channels") { ChannelsScreen(mesh, hidden, settings::show, settings::showAll) }
+                composable("filter") { FilterScreen(mesh, hidden, maxAge, settings::showUpTo, settings::show, settings::showAll) }
                 if (bluetooth != null) {
                     composable("radio") {
                         RadioScreen(bluetooth, chosen) {

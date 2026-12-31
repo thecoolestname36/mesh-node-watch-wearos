@@ -2,6 +2,7 @@
 package io.github.thecoolestname36.meshnode.ui
 
 import io.github.thecoolestname36.meshnode.radio.Course
+import io.github.thecoolestname36.meshnode.radio.MaxAge
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -42,6 +43,14 @@ fun isIdle(time: Int, now: Int): Boolean = time == 0 || now - time > IDLE_AFTER_
 
 /** The nearest of the eight compass directions. */
 fun compassText(degrees: Double): String = COMPASS[(degrees / 45).roundToInt().mod(COMPASS.size)]
+
+fun maxAgeText(maxAge: MaxAge): String = when (maxAge) {
+    MaxAge.Hour -> "The last hour"
+    MaxAge.EightHours -> "The last 8 hours"
+    MaxAge.Day -> "The last day"
+    MaxAge.TwoDays -> "The last 2 days"
+    MaxAge.Any -> "Any time"
+}
 
 /** Which way a node moves, and how fast. */
 fun courseText(course: Course): String =

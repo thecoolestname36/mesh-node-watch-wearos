@@ -83,6 +83,12 @@ fun Viewport.sheetsToDraw(saved: Collection<TopoSheet>): List<TopoSheet> {
     return chosen.reversed()
 }
 
+/** Whether a sheet that is not among [saved] would show the middle of this view better. From far away a rough one is enough. */
+fun Viewport.lacksSheet(saved: Collection<TopoSheet>): Boolean {
+    val best = TopoSheet.LEVELS.firstOrNull { scale / TopoSheet.around(centre, it).scale >= SMALLEST } ?: TopoSheet.LEVELS.last()
+    return saved.none { it.level >= best && centre in it.placement }
+}
+
 private fun Viewport.isOnScreen(sheet: Placement): Boolean {
     val topLeft = toScreen(WorldPoint(sheet.middle.east - sheet.width / 2, sheet.middle.north + sheet.height / 2))
     val bottomRight = toScreen(WorldPoint(sheet.middle.east + sheet.width / 2, sheet.middle.north - sheet.height / 2))

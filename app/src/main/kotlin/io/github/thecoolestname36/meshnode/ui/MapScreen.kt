@@ -74,6 +74,7 @@ import io.github.thecoolestname36.meshnode.map.TopoSheet
 import io.github.thecoolestname36.meshnode.map.Viewport
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.map.readPicture
+import io.github.thecoolestname36.meshnode.map.lacksSheet
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
 import io.github.thecoolestname36.meshnode.map.groupsOf
 import io.github.thecoolestname36.meshnode.map.toWorld
@@ -114,12 +115,13 @@ fun MapScreen(
     var chosen by rememberSaveable(stateSaver = WorldPointSaver) { mutableStateOf<WorldPoint?>(null) }
     val centre = chosen ?: own ?: field?.placement?.middle
     val hasMap = centre != null && (field != null && centre in field.placement || sheets.any { it.level == TopoSheet.FINEST && centre in it.placement })
+    var lacksSheet by remember { mutableStateOf(false) } // for how near the map is now
     var asked by rememberSaveable { mutableStateOf(false) }
 
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
             if (centre != null && state != MapState.Loading) {
-                FieldView(field, saved, sheets, centre, follows = chosen == null, onCentre = { chosen = it }, mesh, mesh.onMap(hiddenChannels, maxAge, now), now, onOpenNode, onOpenPlace)
+                FieldView(field, saved, sheets, centre, follows = chosen == null, onCentre = { chosen = it }, onLacksSheet = { lacksSheet = it }, mesh, mesh.onMap(hiddenChannels, maxAge, now), now, onOpenNode, onOpenPlace)
             }
             val line = when {
                 saving == Saving.Busy -> "Saving map"
@@ -139,7 +141,7 @@ fun MapScreen(
                 )
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (centre != null && !hasMap && saving != Saving.Busy) MapButton("Save map", { onSaveMap(centre) })
+                if (centre != null && !hasMap && lacksSheet && saving != Saving.Busy) MapButton("Save map", { onSaveMap(centre) })
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MapButton(if (unread > 0) "Chat $unread" else "Chat", onOpenChat, if (unread > 0) Look.Node else Look.Text)
                     MapButton("Nodes", onOpenNodes)
@@ -192,6 +194,7 @@ private fun FieldView(
     centre: WorldPoint,
     follows: Boolean,
     onCentre: (WorldPoint?) -> Unit,
+    onLacksSheet: (Boolean) -> Unit,
     mesh: Mesh,
     others: List<Node>,
     now: Int,
@@ -210,6 +213,8 @@ private fun FieldView(
     }
 
     val toDraw = view.sheetsToDraw(sheets)
+    val lacksSheet = view.lacksSheet(sheets)
+    LaunchedEffect(lacksSheet) { onLacksSheet(lacksSheet) }
     val pictures = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
     LaunchedEffect(toDraw) {
         // Only what is on the screen is kept in memory. The old ones stay until the new ones are there.
@@ -364,8 +369,8 @@ private fun DrawScope.drawGroup(group: Group, at: Offset, text: TextMeasurer) {
     val count = text.measure(group.dots.size.toString(), GROUP_STYLE, maxLines = 1)
     val radius = maxOf(13.dp.toPx(), count.size.width / 2 + 6.dp.toPx())
     drawCircle(Look.Ground, radius + DOT_EDGE.toPx() / 2, at, group.opacity, Stroke(DOT_EDGE.toPx()))
-    drawCircle(Look.Node, radius, at, group.opacity)
-    drawText(count, Look.Ground, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
+    drawCircle(Look.Group, radius, at, group.opacity)
+    drawText(count, Look.Text, at - Offset(count.size.width / 2f, count.size.height / 2f), group.opacity)
 }
 
 private val Dot.opacity get() = if (isIdle) Look.IDLE_OPACITY else 1f
@@ -374,7 +379,7 @@ private fun DrawScope.drawDot(dot: Dot, at: Offset) {
     val edge = DOT_EDGE.toPx()
     val radius = DOT_RADIUS.toPx()
     // A ring around the dot, not a larger dot under it, which would show through an idle one.
-    drawCircle(if (dot.isOwn) Color.White else Look.Ground, radius + edge / 2, at, dot.opacity, Stroke(edge))
+    drawCircle(if (dot.isOwn) Look.Text else Look.Ground, radius + edge / 2, at, dot.opacity, Stroke(edge))
     drawCircle(if (dot.isOwn) Look.Own else Look.Node, radius, at, dot.opacity)
     if (dot.course != null) {
         // A point on the ring, towards where the node is moving. The map has north up.
@@ -389,7 +394,7 @@ private fun DrawScope.drawDot(dot: Dot, at: Offset) {
         }
         rotate(dot.course, at) {
             drawPath(arrow, Look.Ground, dot.opacity, Stroke(2.dp.toPx())) // or it would be lost on a bright map
-            drawPath(arrow, Color.White, dot.opacity)
+            drawPath(arrow, Look.Text, dot.opacity)
         }
     }
 }

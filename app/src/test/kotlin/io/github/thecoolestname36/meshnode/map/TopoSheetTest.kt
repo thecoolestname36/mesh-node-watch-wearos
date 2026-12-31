@@ -78,5 +78,18 @@ class TopoSheetTest {
     }
 
     @Test
+    fun `a map is missing only where a finer one would show more`() {
+        fun lacks(metresAcross: Double, vararg saved: TopoSheet) = summit.toWorld().let {
+            Viewport(it, 480 / metresAcross * it.groundScale, Size(480f, 480f)).lacksSheet(saved.toList())
+        }
+        assertTrue(!lacks(60_000.0, roughest), "from far away the rough one is all there is to see")
+        assertTrue(lacks(12_000.0, roughest))
+        assertTrue(!lacks(12_000.0, roughest, rough))
+        assertTrue(lacks(400.0, roughest, rough))
+        assertTrue(!lacks(400.0, fine))
+        assertTrue(lacks(60_000.0))
+    }
+
+    @Test
     fun `without a sheet nothing is drawn`() = assertEquals(emptyList(), drawn(400.0))
 }

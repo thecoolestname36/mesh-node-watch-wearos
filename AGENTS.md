@@ -65,9 +65,21 @@ watch may share its own GPS from the background.
 ./gradlew testDebugUnitTest --tests '*RadioTest*' --console=plain -q
 ```
 
-Run all three before a commit. The one lint warning that is accepted is `DataExtractionRules`; `NewerVersionAvailable` is a
+Run all three before a commit. `assembleRelease` makes the shrunk build for a watch, signed with the debug key of the computer. The one lint warning that is accepted is `DataExtractionRules`; `NewerVersionAvailable` is a
 hint. JDK 21, not a runtime only: a missing compiler shows as "does not provide the required capabilities". `local.properties`
 needs `sdk.dir`; `map.file` and `radio.host` are optional, see README.md.
+
+## Releasing
+
+Testers get the app through Google Play, on the internal testing track of Wear OS (`wear:qa`). `scripts/release.sh` does it all, in the
+manner of the maintainer's other projects: `scripts/release.sh --tag 0.2 --push`. `--help` has the rest, with what has to be set up once.
+- Never run it without `--build-only` unless the maintainer asks for that release: it publishes, and `--push` makes the history public.
+- The version is the tag `release/vX.Y`, and nothing else. A tag never moves; a fix is a new tag.
+- The store build takes `maps/sample.kmz`, whatever `local.properties` names, because every tester can take the map out of the app.
+- What testers read are the first lines of the commits since the last release: one more reason to say in them what the user gets.
+- The upload key and the account of the script are named by the maintainer's shell profile. They never go into the repository.
+- R8 can break what only the shrunk build does. Try `assembleRelease` over the simulator's Bluetooth before a release that brings a new
+  version of a library: pairing, a text both ways, a direct message.
 
 ## Testing
 

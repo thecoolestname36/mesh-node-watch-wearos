@@ -11,6 +11,9 @@ val local = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
+/** For example 0.2, from scripts/release.sh. Without one this is a build for one's own watch. */
+val release = providers.gradleProperty("release.name").orNull
+
 android {
     namespace = "io.github.thecoolestname36.meshnode"
     compileSdk = 37
@@ -20,13 +23,21 @@ android {
         applicationId = "io.github.thecoolestname36.meshnode"
         minSdk = 33 // Wear OS 4
         targetSdk = 36 // Wear OS 6: the app stays visible when the screen dims
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = providers.gradleProperty("release.code").orNull?.toInt() ?: 1
+        versionName = release ?: "own build"
     }
 
     buildTypes {
         debug {
             buildConfigField("String", "RADIO_HOST", "\"${local.getProperty("radio.host") ?: ""}\"")
+        }
+        release {
+            // Without this Compose needs about four times as long for each picture.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // One for the store is signed by the script, whose key Gradle never sees.
+            if (release == null) signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -54,7 +65,8 @@ abstract class CopyMap : DefaultTask() {
 
 androidComponents.onVariants { variant ->
     val copyMap = tasks.register<CopyMap>("copy${variant.name.replaceFirstChar(Char::uppercase)}Map") {
-        map = rootProject.file(local.getProperty("map.file") ?: "maps/sample.kmz")
+        val chosen = providers.gradleProperty("map.file").orNull ?: local.getProperty("map.file") ?: "maps/sample.kmz"
+        map = rootProject.file(chosen)
     }
     variant.sources.assets?.addGeneratedSourceDirectory(copyMap, CopyMap::assets)
 }

@@ -42,7 +42,7 @@ phone, server or account is needed.
    ```bash
    adb pair <address for pairing>         # only the first time; asks for the code
    adb connect <address to connect to>
-   adb install app/build/outputs/apk/debug/app-debug.apk
+   adb install app/build/outputs/apk/release/app-release.apk
    ```
 
 ## Getting started
@@ -153,12 +153,13 @@ sdk.dir=/home/you/Android/Sdk
 ```
 
 ```bash
-./gradlew assembleDebug       # makes app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease     # makes app/build/outputs/apk/release/app-release.apk, for your watch
+./gradlew assembleDebug       # the same for the simulator: slower, but it can reach a radio over Wi-Fi
 ./gradlew testDebugUnitTest   # runs the automatic tests
 ```
 
-**In the Wear OS simulator** you cannot reach a real radio over Bluetooth. For that there is a second entry in the app list, "Mesh Node
-(network)", which reaches a radio over Wi-Fi. Name the radio in `local.properties`:
+**In the Wear OS simulator** you cannot reach a real radio over Bluetooth. For that the debug build has a second entry in the app
+list, "Mesh Node (network)", which reaches a radio over Wi-Fi. Name the radio in `local.properties`:
 
 ```properties
 radio.host=192.0.2.10

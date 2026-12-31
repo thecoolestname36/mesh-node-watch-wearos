@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -25,13 +26,17 @@ import org.meshtastic.proto.FromRadio
 import org.meshtastic.sdk.ChannelIndex
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.InMemoryStorageProvider
+import org.meshtastic.sdk.MeshEvent
 import org.meshtastic.sdk.MeshtasticException
 import org.meshtastic.sdk.MessageHandle
+import org.meshtastic.sdk.NodeId
 import org.meshtastic.sdk.RadioClient
+import org.meshtastic.sdk.RadioSessionEvent
 import org.meshtastic.sdk.RadioSessionOverflowException
 import org.meshtastic.sdk.RadioTransport
 import org.meshtastic.sdk.SendFailure
 import org.meshtastic.sdk.SendState
+import org.meshtastic.sdk.sendDirectMessageEncrypted
 
 /**
  * The connection to a radio. Only [send] puts something onto the mesh, and it is called only when the user says so.
@@ -74,15 +79,40 @@ class Radio(
         messages.forget()
     }
 
-    /** Sends [text] to everybody in the channel with this index, once. What becomes of it shows in [Messages]. */
-    fun send(channel: Int, text: String) {
+    /**
+     * Sends [text] once, to a whole channel or to one node. What becomes of it shows in [Messages].
+     *
+     * A direct message is encrypted for its receiver. A radio that does not know the key of that node refuses to send it.
+     */
+    fun send(chat: Chat, text: String) {
+        fun add(id: Int, delivery: Delivery) = messages.add(
+            Message(id, chat, from = state.value.ownNum ?: 0, text, time = secondsSince1970(), delivery, isRead = true),
+        )
         val (client, scope) = open ?: (null to null)
-        val handle = client?.let { runCatching { it.sendText(text, channel = ChannelIndex(channel)) }.getOrNull() }
-        val id = handle?.id?.raw ?: Random.nextInt()
-        val now = (System.currentTimeMillis() / 1000).toInt()
-        val delivery = if (handle == null) Delivery.NotSent else Delivery.Sending
-        messages.add(Message(id, channel, state.value.ownNum ?: 0, text, now, delivery, isRead = true))
-        if (handle != null) scope?.launch { follow(handle) }
+        if (client == null || scope?.isActive != true) {
+            add(Random.nextInt(), Delivery.NotSent)
+            return
+        }
+        scope.launch {
+            val handle = try {
+                when (chat) {
+                    is Chat.InChannel -> client.sendText(text, channel = ChannelIndex(chat.index))
+                    is Chat.With -> client.sendDirectMessageEncrypted(NodeId(chat.node), text)
+                }
+            } catch (_: MeshtasticException) { // not connected at this moment
+                null
+            }
+            add(handle?.id?.raw ?: Random.nextInt(), if (handle == null) Delivery.NotSent else Delivery.Sending)
+            if (handle != null) follow(handle)
+        }
+    }
+
+    /** Who confirmed a message. The SDK calls it acknowledged as soon as anybody passed it on, also when it is for one node. */
+    private fun note(report: MeshEvent.RoutingReport) {
+        if (!report.isAck) return
+        val message = messages.list.value.find { it.id == report.requestId.raw && it.isOwn } ?: return
+        val isFromReceiver = message.chat == Chat.With(report.from.raw)
+        messages.setDelivery(message.id, if (isFromReceiver) Delivery.Delivered else Delivery.Heard)
     }
 
     private suspend fun follow(handle: MessageHandle) {
@@ -95,7 +125,7 @@ class Radio(
                     is SendState.Queued -> Delivery.Sending
                     is SendState.Sent -> Delivery.Sent
                     is SendState.Acked, is SendState.Delivered -> Delivery.Heard
-                    is SendState.Failed -> if (hasLeft && now.reason !in REFUSED) Delivery.Unconfirmed else Delivery.NotSent
+                    is SendState.Failed -> if (hasLeft && now.reason in OPEN_END) Delivery.Unconfirmed else Delivery.NotSent
                 },
             )
         }
@@ -169,7 +199,8 @@ class Radio(
                 .retry { it is RadioSessionOverflowException } // the SDK starts a new session, with a full list
                 .collect { event ->
                     state.update { it.after(event) }
-                    event.channelMessage(state.value.ownNum, (System.currentTimeMillis() / 1000).toInt())?.let(messages::add)
+                    event.textMessage(state.value.ownNum, secondsSince1970())?.let(messages::add)
+                    ((event as? RadioSessionEvent.Event)?.event as? MeshEvent.RoutingReport)?.let(::note)
                 }
         }
         launch { client.connection.collect { now -> state.update { it.copy(link = now.toLink()) } } }
@@ -196,10 +227,12 @@ private fun ConnectionState.toLink() = when (this) {
     is ConnectionState.Disconnected, is ConnectionState.Disconnecting, is ConnectionState.Failed -> Link.NotConnected
 }
 
+private fun secondsSince1970() = (System.currentTimeMillis() / 1000).toInt()
+
 private val RETRY_AFTER = 10.seconds
 
 /** The number with which the SDK asks for the nodes, and with which the radio ends that answer. */
 private const val NODES_ONLY = 69421
 
-/** The radio said that it did not transmit the packet at all. */
-private val REFUSED = setOf(SendFailure.RateLimited, SendFailure.DutyCycleLimit)
+/** With these a message may have gone out all the same. With any other failure the radio refused it. */
+private val OPEN_END = setOf(SendFailure.MaxRetransmit, SendFailure.AckTimeout, SendFailure.Timeout, SendFailure.Disconnected)

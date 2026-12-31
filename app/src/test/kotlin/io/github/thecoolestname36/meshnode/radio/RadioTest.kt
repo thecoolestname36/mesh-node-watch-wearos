@@ -72,7 +72,7 @@ class RadioTest {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }
             radio.mesh.first { it.link == Link.Connected }
-            radio.send(channel = 2, "On my way")
+            radio.send(Chat.InChannel(2), "On my way")
             messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }
             while (nodeListRequests() < 3) delay(20)
 
@@ -93,7 +93,7 @@ class RadioTest {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }
             radio.mesh.first { it.link == Link.Connected }
-            radio.send(channel = 0, "Hello?")
+            radio.send(Chat.InChannel(0), "Hello?")
             messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }
             fake.injectRoutingError(messages.list.value.single().id, Routing.Error.MAX_RETRANSMIT)
             messages.list.first { it.single().delivery == Delivery.Unconfirmed }
@@ -107,7 +107,7 @@ class RadioTest {
     @Test
     fun `without a connection a text is not sent, also not later`() = runBlocking {
         withTimeout(20.seconds) {
-            radio.send(channel = 0, "Hello?")
+            radio.send(Chat.InChannel(0), "Hello?")
             assertEquals(Delivery.NotSent, messages.list.value.single().delivery)
 
             val connection = launch { radio.stayConnected { fake } }
@@ -130,7 +130,43 @@ class RadioTest {
 
             val got = messages.list.first { it.size == 2 }
             assertEquals(listOf("Hi all", "Second"), got.map { it.text })
-            assertEquals(Message(11, channel = 1, from = 9, "Hi all", time = 1000, isRead = false), got.first())
+            assertEquals(Message(11, Chat.InChannel(1), from = 9, "Hi all", time = 1000, isRead = false), got.first())
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `a direct message is private, and counts as delivered only when its receiver says so`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            radio.send(Chat.With(9), "Just for you")
+            val id = messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single().id
+
+            val packet = fake.outboundPackets().single { it.decoded?.portnum == PortNum.TEXT_MESSAGE_APP }
+            assertEquals(9, packet.to)
+            assertTrue(packet.pki_encrypted, "the radio must not send it for everybody to read")
+
+            fake.injectRoutingAck(id, fromNode = 7) // our own radio heard somebody repeat it
+            messages.list.first { it.single().delivery == Delivery.Heard }
+            delay(200)
+            assertEquals(Delivery.Heard, messages.list.value.single().delivery)
+
+            fake.injectRoutingAck(id, fromNode = 9)
+            messages.list.first { it.single().delivery == Delivery.Delivered }
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `a direct message without the key of its receiver is not sent`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            radio.send(Chat.With(9), "Just for you")
+            val id = messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single().id
+            fake.injectRoutingError(id, Routing.Error.PKI_SEND_FAIL_PUBLIC_KEY)
+            messages.list.first { it.single().delivery == Delivery.NotSent }
             connection.cancelAndJoin()
         }
     }

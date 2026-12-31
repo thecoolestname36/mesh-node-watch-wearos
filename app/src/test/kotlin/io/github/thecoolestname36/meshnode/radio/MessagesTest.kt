@@ -30,8 +30,8 @@ class MessagesTest {
         folder.deleteRecursively()
     }
 
-    private fun message(id: Int, channel: Int = 0, text: String = "text $id", delivery: Delivery = Delivery.Received) =
-        Message(id, channel, from = 5, text, time = 1000 + id, delivery)
+    private fun message(id: Int, chat: Chat = Chat.InChannel(0), text: String = "text $id", delivery: Delivery = Delivery.Received) =
+        Message(id, chat, from = 5, text, time = 1000 + id, delivery)
 
     /** Writes [messages] to the file like the app does, and reads them again. */
     private fun keptAndRead(vararg messages: Message): List<Message> = runBlocking(Dispatchers.Default) {
@@ -47,7 +47,7 @@ class MessagesTest {
 
     @Test
     fun `messages are there again the next time, with every kind of character`() {
-        val messages = arrayOf(message(1, text = "Two\nlines and a \uD83D\uDC3B"), message(2, channel = 3).copy(isRead = true), message(3, text = ""))
+        val messages = arrayOf(message(1, text = "Two\nlines and a \uD83D\uDC3B"), message(2, Chat.InChannel(3)).copy(isRead = true), message(3, Chat.With(-5), text = ""))
 
         assertEquals(messages.toList(), keptAndRead(*messages))
     }
@@ -76,22 +76,37 @@ class MessagesTest {
     }
 
     @Test
-    fun `reading a channel leaves the others unread`() {
+    fun `what is known of a message is not taken back`() {
         val store = Messages(file)
-        listOf(message(1, channel = 0), message(2, channel = 1), message(3, channel = 1)).forEach(store::add)
-        store.markRead(1)
+        store.add(message(1, delivery = Delivery.Sending))
+        fun after(news: Delivery) = store.setDelivery(1, news).let { store.list.value.single().delivery }
 
-        assertEquals(listOf(1), store.list.value.filter { !it.isRead }.map { it.id })
+        assertEquals(Delivery.Sent, after(Delivery.Sent))
+        assertEquals(Delivery.Unconfirmed, after(Delivery.Unconfirmed))
+        assertEquals(Delivery.Heard, after(Delivery.Heard), "somebody was slow")
+        assertEquals(Delivery.Heard, after(Delivery.Unconfirmed))
+        assertEquals(Delivery.Delivered, after(Delivery.Delivered))
+        assertEquals(Delivery.Delivered, after(Delivery.Heard))
+        assertEquals(Delivery.Delivered, after(Delivery.NotSent))
     }
 
     @Test
-    fun `only texts of others to a whole channel are channel messages`() {
-        assertEquals("Hi", packet().channelMessage(ownNum = 7, now = 50)?.text)
-        assertEquals(50, packet().channelMessage(ownNum = 7, now = 50)?.time, "the radio did not say when")
-        assertEquals("Reacted Hi", packet(emoji = 1).channelMessage(ownNum = 7, now = 50)?.text)
-        assertNull(packet(to = 7).channelMessage(ownNum = 7, now = 50), "a direct message")
-        assertNull(packet(from = 7).channelMessage(ownNum = 7, now = 50), "our own")
-        assertNull(packet(port = PortNum.POSITION_APP).channelMessage(ownNum = 7, now = 50))
+    fun `reading a chat leaves the others unread, also a node with the number of the channel`() {
+        val store = Messages(file)
+        listOf(message(1), message(2, Chat.InChannel(1)), message(3, Chat.InChannel(1)), message(4, Chat.With(1))).forEach(store::add)
+        store.markRead(Chat.InChannel(1))
+
+        assertEquals(listOf(1, 4), store.list.value.filter { !it.isRead }.map { it.id })
+    }
+
+    @Test
+    fun `texts of others go to their channel, or to their writer when they are for us alone`() {
+        assertEquals(Message(1, Chat.InChannel(2), from = 9, "Hi", time = 50), packet().textMessage(ownNum = 7, now = 50))
+        assertEquals(Message(1, Chat.With(9), from = 9, "Hi", time = 50), packet(to = 7).textMessage(ownNum = 7, now = 50))
+        assertEquals("Reacted Hi", packet(emoji = 1).textMessage(ownNum = 7, now = 50)?.text)
+        assertNull(packet(to = 8).textMessage(ownNum = 7, now = 50), "for somebody else")
+        assertNull(packet(from = 7).textMessage(ownNum = 7, now = 50), "our own")
+        assertNull(packet(port = PortNum.POSITION_APP).textMessage(ownNum = 7, now = 50))
     }
 
     @Test
@@ -110,6 +125,7 @@ class MessagesTest {
                 it.id = 1
                 it.from = from
                 it.to = to
+                it.channel = 2
                 it.decoded = Data.Builder().also { data ->
                     data.portnum = port
                     data.payload = "Hi".encodeUtf8()

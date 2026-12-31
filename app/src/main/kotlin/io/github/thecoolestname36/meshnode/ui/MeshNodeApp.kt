@@ -20,6 +20,7 @@ import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
+import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
@@ -74,24 +75,37 @@ fun MeshNodeApp(
                     )
                 }
                 composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
-                    NodeScreen(mesh, it.arguments!!.getInt("num"), now)
+                    val num = it.arguments!!.getInt("num")
+                    NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") })
                 }
-                composable("chat") { ChatsScreen(mesh, texts, onOpen = { screens.navigate("chat/$it") }) }
-                composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
-                    val index = it.arguments!!.getInt("channel")
+                val openChat = { chat: Chat ->
+                    screens.navigate(
+                        when (chat) {
+                            is Chat.InChannel -> "chat/${chat.index}"
+                            is Chat.With -> "direct/${chat.node}"
+                        },
+                    )
+                }
+                val showChat: @Composable (Chat) -> Unit = { chat ->
                     ChatScreen(
                         mesh,
-                        index,
-                        mesh.channels.find { channel -> channel.index == index },
-                        texts.filter { text -> text.channel == index },
+                        chat,
+                        texts.filter { it.chat == chat },
                         now,
-                        onRead = { messages.markRead(index) },
+                        onRead = { messages.markRead(chat) },
                         onWriting,
                         onSend = { text, instead ->
                             instead?.let(messages::remove)
-                            radio.send(index, text)
+                            radio.send(chat, text)
                         },
                     )
+                }
+                composable("chat") { ChatsScreen(mesh, texts, openChat) }
+                composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
+                    showChat(Chat.InChannel(it.arguments!!.getInt("channel")))
+                }
+                composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
+                    showChat(Chat.With(it.arguments!!.getInt("node")))
                 }
                 composable("channels") { ChannelsScreen(mesh, hidden, settings::show, settings::showAll) }
                 if (bluetooth != null) {

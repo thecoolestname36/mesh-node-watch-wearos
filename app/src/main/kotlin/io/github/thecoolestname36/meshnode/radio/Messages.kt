@@ -14,10 +14,16 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 
-/** A text in the channel with this index. [id] is that of its packet, [from] the number of the node that wrote it. */
+/** Where messages belong together: a channel, by its index, or the node at the other end of direct messages, by its number. */
+sealed interface Chat {
+    data class InChannel(val index: Int) : Chat
+    data class With(val node: Int) : Chat
+}
+
+/** A text. [id] is that of its packet, [from] the number of the node that wrote it. */
 data class Message(
     val id: Int,
-    val channel: Int,
+    val chat: Chat,
     val from: Int,
     val text: String,
     /** In seconds since 1970. */
@@ -36,8 +42,11 @@ enum class Delivery {
     /** The radio has it. */
     Sent,
 
-    /** Another node was heard passing it on. */
+    /** Another node was heard passing it on. Whether it arrived is not known. */
     Heard,
+
+    /** The node that a direct message is for has confirmed it. */
+    Delivered,
 
     /** It may have been sent, but nobody was heard passing it on. */
     Unconfirmed,
@@ -46,7 +55,7 @@ enum class Delivery {
     NotSent,
 }
 
-/** The last messages of all channels, the newest last, in one small [file] on the watch. */
+/** The last messages of all chats, the newest last, in one small [file] on the watch. */
 class Messages(private val file: File) {
     private var inFile = read()
     private val all = MutableStateFlow(inFile)
@@ -57,15 +66,23 @@ class Messages(private val file: File) {
         if (messages.any { it.id == message.id && it.from == message.from }) messages else (messages + message).takeLast(KEPT)
     }
 
+    /** The news can come in any order, so what is known already is not taken back by something that says less. */
     fun setDelivery(id: Int, delivery: Delivery) = all.update { messages ->
-        messages.map { if (it.id == id && it.delivery != Delivery.Received) it.copy(delivery = delivery) else it }
+        messages.map { message ->
+            val isNews = when (delivery) {
+                Delivery.Delivered -> true
+                Delivery.Heard -> message.delivery != Delivery.Delivered
+                else -> message.delivery == Delivery.Sending || message.delivery == Delivery.Sent
+            }
+            if (message.id == id && message.isOwn && isNews) message.copy(delivery = delivery) else message
+        }
     }
 
     /** The connection has ended, so nothing more will be heard of what was on its way. */
     fun settle() = all.update { messages -> messages.map(Message::settled) }
 
-    fun markRead(channel: Int) = all.update { messages ->
-        messages.map { if (it.channel == channel && !it.isRead) it.copy(isRead = true) else it }
+    fun markRead(chat: Chat) = all.update { messages ->
+        messages.map { if (it.chat == chat && !it.isRead) it.copy(isRead = true) else it }
     }
 
     fun remove(message: Message) = all.update { it - message }
@@ -83,7 +100,8 @@ class Messages(private val file: File) {
                 out.writeInt(messages.size)
                 messages.forEach {
                     out.writeInt(it.id)
-                    out.writeInt(it.channel)
+                    out.writeBoolean(it.chat is Chat.With)
+                    out.writeInt(if (it.chat is Chat.With) it.chat.node else (it.chat as Chat.InChannel).index)
                     out.writeInt(it.from)
                     out.writeUTF(it.text)
                     out.writeInt(it.time)
@@ -103,7 +121,7 @@ class Messages(private val file: File) {
             List(from.readInt()) {
                 Message(
                     id = from.readInt(),
-                    channel = from.readInt(),
+                    chat = if (from.readBoolean()) Chat.With(from.readInt()) else Chat.InChannel(from.readInt()),
                     from = from.readInt(),
                     text = from.readUTF(),
                     time = from.readInt(),
@@ -119,10 +137,12 @@ class Messages(private val file: File) {
     }
 
     private companion object {
-        const val FORMAT = 1
+        const val FORMAT = 2
         const val KEPT = 200
     }
 }
+
+val Message.isOwn get() = delivery != Delivery.Received
 
 private fun Message.settled() = when (delivery) {
     Delivery.Sending -> copy(delivery = Delivery.NotSent)
@@ -130,15 +150,20 @@ private fun Message.settled() = when (delivery) {
     else -> this
 }
 
-/** The text that somebody else wrote to a whole channel, or null when this is something else. */
-fun RadioSessionEvent.channelMessage(ownNum: Int?, now: Int): Message? {
+/** The text that somebody else wrote to a whole channel or to us alone, or null when this is something else. */
+fun RadioSessionEvent.textMessage(ownNum: Int?, now: Int): Message? {
     val packet = (this as? RadioSessionEvent.Packet)?.packet ?: return null
     val data = packet.decoded ?: return null
-    if (data.portnum != PortNum.TEXT_MESSAGE_APP || packet.to != NodeId.BROADCAST.raw || packet.from == ownNum) return null
+    if (data.portnum != PortNum.TEXT_MESSAGE_APP || packet.from == ownNum) return null
+    val chat = when (packet.to) {
+        NodeId.BROADCAST.raw -> Chat.InChannel(packet.channel)
+        ownNum -> Chat.With(packet.from)
+        else -> return null
+    }
     val text = data.payload.utf8()
     return Message(
         id = packet.id,
-        channel = packet.channel,
+        chat = chat,
         from = packet.from,
         text = if (data.emoji != 0) "Reacted $text" else text,
         time = packet.rx_time?.takeIf { it != 0 } ?: now,

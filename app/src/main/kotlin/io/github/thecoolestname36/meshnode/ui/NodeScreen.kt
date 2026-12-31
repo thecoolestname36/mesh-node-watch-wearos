@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -24,7 +25,7 @@ import java.util.Locale
 
 /** What the radio knows about one node. */
 @Composable
-fun NodeScreen(mesh: Mesh, num: Int, now: Int) {
+fun NodeScreen(mesh: Mesh, num: Int, now: Int, onWrite: () -> Unit) {
     val list = rememberTransformingLazyColumnState()
     val node = mesh.nodes[num]
     ScreenScaffold(list) { padding ->
@@ -35,6 +36,9 @@ fun NodeScreen(mesh: Mesh, num: Int, now: Int) {
                     Text(name, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                     Text(value, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 }
+            }
+            if (node != null && num != mesh.ownNum) {
+                item { FilledTonalButton(onWrite, Modifier.fillMaxWidth()) { Text("Direct messages") } }
             }
         }
     }

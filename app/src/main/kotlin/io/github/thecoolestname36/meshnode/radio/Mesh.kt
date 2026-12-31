@@ -44,6 +44,8 @@ data class Node(
     /** In seconds since 1970, or 0 when the radio does not know. */
     val lastHeard: Int,
     val fix: Fix?,
+    /** Whether the radio knows its public key, without which nothing can be sent to this node alone. */
+    val hasKey: Boolean = false,
 )
 
 /** Where a node was, and when, in seconds since 1970; 0 when the node did not say. */
@@ -98,6 +100,7 @@ private fun NodeInfo.toNode(before: Node?): Node {
         lastHeard = last_heard,
         // A radio without a GPS fix reports 0,0: the last place it knew is still the best answer, and its age shows.
         fix = position?.let { p -> p.toLatLng()?.let { Fix(it, p.time) } } ?: before?.fix,
+        hasKey = (user?.public_key?.size ?: 0) == PUBLIC_KEY_BYTES,
     )
 }
 
@@ -145,3 +148,4 @@ private val PUBLIC_KEY =
         .map(Int::toByte).toByteArray()
 
 private const val PRECISE_BITS = 32
+private const val PUBLIC_KEY_BYTES = 32

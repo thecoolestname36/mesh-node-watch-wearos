@@ -40,36 +40,39 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.input.RemoteInputIntentHelper
+import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Delivery
 import io.github.thecoolestname36.meshnode.radio.Mesh
-import io.github.thecoolestname36.meshnode.radio.MeshChannel
 import io.github.thecoolestname36.meshnode.radio.Message
 import io.github.thecoolestname36.meshnode.radio.fitMessage
+import io.github.thecoolestname36.meshnode.radio.isOwn
 
-/** The channels, each with its last message. */
+/** The channels and the nodes that wrote to us or we to them, each with the last message. */
 @Composable
-fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (channel: Int) -> Unit) {
+fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
     // Without a radio the names of the channels are not known, but what was written in them can still be read.
-    val channels = mesh.channels.map { it.index to it.name }
-        .ifEmpty { messages.map { it.channel }.distinct().sorted().map { it to "Channel $it" } }
+    val channels = mesh.channels.map { Chat.InChannel(it.index) }
+        .ifEmpty { messages.map { it.chat }.filterIsInstance<Chat.InChannel>().distinct().sortedBy { it.index } }
+    val chats = channels + messages.reversed().map { it.chat }.filterIsInstance<Chat.With>().distinct()
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
-                    Text(if (channels.isEmpty()) "No channels yet" else "Chat")
+                    Text(if (chats.isEmpty()) "No channels yet" else "Chat")
                 }
             }
-            items(channels, key = { (index, _) -> index }) { (index, name) ->
-                val inChannel = messages.filter { it.channel == index }
-                val unread = inChannel.count { !it.isRead }
+            items(chats) { chat ->
+                val name = mesh.nameOf(chat)
+                val inChat = messages.filter { it.chat == chat }
+                val unread = inChat.count { !it.isRead }
                 FilledTonalButton(
-                    onClick = { onOpen(index) },
+                    onClick = { onOpen(chat) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
                     secondaryLabel = {
-                        val last = inChannel.lastOrNull()
+                        val last = inChat.lastOrNull()
                         Text(
                             if (last == null) "No messages" else "${mesh.writerOf(last)}: ${last.text}",
                             maxLines = 1,
@@ -83,12 +86,11 @@ fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (channel: Int) -> U
     }
 }
 
-/** The messages of one channel, the newest at the bottom, and a button to write one. [channel] is null while the radio has not told it. */
+/** The messages of one chat, the newest at the bottom, and a button to write one. */
 @Composable
 fun ChatScreen(
     mesh: Mesh,
-    index: Int,
-    channel: MeshChannel?,
+    chat: Chat,
     messages: List<Message>,
     now: Int,
     onRead: () -> Unit,
@@ -96,6 +98,10 @@ fun ChatScreen(
     onWriting: (Boolean) -> Unit,
     onSend: (text: String, instead: Message?) -> Unit,
 ) {
+    val name = mesh.nameOf(chat)
+    val channel = (chat as? Chat.InChannel)?.let { mesh.channels.find { channel -> channel.index == it.index } }
+    val node = (chat as? Chat.With)?.let { mesh.nodes[it.node] }
+    val canWrite = channel != null || node?.hasKey == true
     val list = rememberTransformingLazyColumnState(initialAnchorItemIndex = messages.size) // the header is item 0
     val shape = rememberTransformationSpec()
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
@@ -119,17 +125,17 @@ fun ChatScreen(
             EdgeButton(
                 onClick = {
                     onWriting(true)
-                    runCatching { input.launch(inputIntent("To ${channel?.name}")) }.onFailure { onWriting(false) }
+                    runCatching { input.launch(inputIntent("To $name")) }.onFailure { onWriting(false) }
                 },
                 buttonSize = EdgeButtonSize.Small,
-                enabled = channel != null,
+                enabled = canWrite,
             ) { Text("Write") }
         },
     ) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
-                    Text(channel?.name ?: "Channel $index", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             items(messages) { message ->
@@ -148,15 +154,26 @@ fun ChatScreen(
                     modifier = Modifier.transformedHeight(this, shape),
                 )
             }
+            if (node != null && !node.hasKey) {
+                item {
+                    Text(
+                        "Your radio does not know the key of this node yet, so it cannot send it anything in private.",
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).transformedHeight(this, shape),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
     }
 
     // Everything that is sent passes here, so that nothing goes out that was heard or typed wrong.
     val fitting = draft?.let(::fitMessage)
     AlertDialog(
-        visible = fitting != null && channel != null,
+        visible = fitting != null && canWrite,
         onDismissRequest = { draft = null },
-        title = { Text(if (fitting == draft) "Send to ${channel?.name}?" else "Too long. Send this much?") },
+        title = { Text(if (fitting == draft) "Send to $name?" else "Too long. Send this much?") },
         text = {
             Text(
                 if (channel?.hasPrivateKey == false) "$fitting\n\nEverybody can read this channel." else fitting.orEmpty(),
@@ -191,16 +208,20 @@ private fun Bubble(message: Message, head: String, onClick: (() -> Unit)?, modif
         }
     }
 
-private val Message.isOwn get() = delivery != Delivery.Received
-
 private fun Mesh.writerOf(message: Message): String =
     if (message.isOwn) "Me" else nodes[message.from]?.shortName ?: "%08x".format(message.from).takeLast(4)
+
+private fun Mesh.nameOf(chat: Chat): String = when (chat) {
+    is Chat.InChannel -> channels.find { it.index == chat.index }?.name ?: "Channel ${chat.index}"
+    is Chat.With -> nodes[chat.node]?.longName ?: "!%08x".format(chat.node)
+}
 
 private fun deliveryText(delivery: Delivery): String = when (delivery) {
     Delivery.Received -> ""
     Delivery.Sending -> "Sending"
     Delivery.Sent -> "Sent"
     Delivery.Heard -> "Passed on"
+    Delivery.Delivered -> "Delivered"
     Delivery.Unconfirmed -> "Not confirmed, tap to repeat"
     Delivery.NotSent -> "Not sent, tap to repeat"
 }

@@ -18,9 +18,10 @@ over Bluetooth with a simulated radio. It has not run on a real watch yet.
 - **Save map**: when there is no map of where you are, the app asks whether to save one. It fetches a detailed map of about
   two miles, and two rougher ones around it. To prepare for another place, zoom out, drag to it and press "Save map" there.
   Saved maps stay on the watch and work offline.
-- **Chat**: the messages of each channel, and a button to write one with the keyboard of the watch or by speaking, if your
-  watch offers that. You see the text once more before it is sent. A message shows whether another node was heard passing it
-  on. The watch keeps the last 200 messages. Direct messages are not shown yet.
+- **Chat**: the messages of each channel and direct messages, and a button to write one with the keyboard of the watch or by
+  speaking, if your watch offers that. You see the text once more before it is sent. "Passed on" means that another node was
+  heard repeating it, "Delivered" that the receiver of a direct message confirmed it. A direct message is always encrypted
+  for its receiver. To write the first one, open the node. The watch keeps the last 200 messages.
 - **Nodes**: every node, nearest first, with its distance, battery, signal and hops.
 - **Channels**: whether each channel's key is private and whether your radio shares its location there, with a switch that
   says whether the map and the node list show it.

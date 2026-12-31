@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import io.github.thecoolestname36.meshnode.radio.Course
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class FormatTest {
+    @Test
+    fun `a course is a direction and a speed`() {
+        assertEquals("SE, 3 mph", courseText(Course(135.5, 5, 0)))
+        assertEquals("N, 62 mph", courseText(Course(359.0, 100, 0)))
+    }
+
     @Test
     fun `distances are in feet up to a mile`() {
         assertEquals("0 ft", distanceText(0.0))

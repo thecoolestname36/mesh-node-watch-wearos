@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import kotlin.math.abs
 import org.meshtastic.proto.Channel
 import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Config
@@ -26,8 +27,16 @@ data class Mesh(
     val channels: List<MeshChannel> = emptyList(),
     /** The channel, by index, on which each node's position last came in. The radio itself does not keep this. */
     val fixChannels: Map<Int, Int> = emptyMap(),
+    /** Where each moving node was heading when its position last came in. The radio does not keep this either. */
+    val courses: Map<Int, Course> = emptyMap(),
 ) {
     val own: Node? get() = nodes[ownNum]
+
+    /** Where [node] is heading, or null when it stands still or when that is not known for the place where it is now. */
+    fun courseOf(node: Node): Course? = courses[node.num]?.takeIf { course ->
+        // The own place is read every few seconds, but its direction comes only when the radio tells the mesh.
+        node.fix != null && abs(node.fix.time - course.time) <= COURSE_LASTS
+    }
 }
 
 enum class Link { NotConnected, Connecting, Connected }
@@ -50,6 +59,9 @@ data class Node(
 
 /** Where a node was, and when, in seconds since 1970; 0 when the node did not say. */
 data class Fix(val place: LatLng, val time: Int)
+
+/** Which way a node was moving, clockwise from north, and when. That is not where its owner looked. */
+data class Course(val degrees: Double, val kilometresPerHour: Int, val time: Int)
 
 data class MeshChannel(val index: Int, val name: String, val hasPrivateKey: Boolean, val location: LocationSharing)
 
@@ -83,8 +95,21 @@ fun Mesh.after(event: RadioSessionEvent): Mesh = when (event) {
 }
 
 /** The mesh after the radio passed on [packet]. */
-fun Mesh.heard(packet: MeshPacket): Mesh =
-    if (packet.isLivePosition()) copy(fixChannels = fixChannels + (packet.from to packet.channel)) else this
+fun Mesh.heard(packet: MeshPacket): Mesh {
+    val position = packet.livePosition() ?: return this
+    val course = position.course()
+    return copy(
+        fixChannels = fixChannels + (packet.from to packet.channel),
+        courses = if (course != null) courses + (packet.from to course) else courses - packet.from,
+    )
+}
+
+/** Standing still, a GPS makes up a direction, so it counts only at walking speed. */
+private fun Position.course(): Course? {
+    val track = ground_track ?: return null
+    val speed = ground_speed ?: return null
+    return if (speed >= WALKING) Course(track * DEGREES_PER_TRACK, speed, time) else null
+}
 
 private fun Mesh.with(node: NodeInfo) = copy(nodes = nodes + (node.num to node.toNode(nodes[node.num])))
 
@@ -106,16 +131,16 @@ private fun NodeInfo.toNode(before: Node?): Node {
 }
 
 /**
- * Whether this packet carries a position that was just received.
+ * The position in this packet, if it was just received.
  *
  * Firmware 2.8 also replays stored positions after connecting. Those name the channel of the node's name instead of the
  * position's, and are recognised like in the SDK: marked as received over LoRa, but without a signal strength.
  */
-private fun MeshPacket.isLivePosition(): Boolean {
-    val data = decoded ?: return false
+private fun MeshPacket.livePosition(): Position? {
+    val data = decoded ?: return null
     val replayed = transport_mechanism == MeshPacket.TransportMechanism.TRANSPORT_LORA && rx_rssi == null
-    if (data.portnum != PortNum.POSITION_APP || replayed) return false
-    return runCatching { Position.ADAPTER.decode(data.payload) }.getOrNull()?.toLatLng() != null
+    if (data.portnum != PortNum.POSITION_APP || replayed) return null
+    return runCatching { Position.ADAPTER.decode(data.payload) }.getOrNull()?.takeIf { it.toLatLng() != null }
 }
 
 private fun List<Channel>.toMeshChannels(lora: Config.LoRaConfig?): List<MeshChannel> {
@@ -149,4 +174,12 @@ private val PUBLIC_KEY =
         .map(Int::toByte).toByteArray()
 
 private const val PRECISE_BITS = 32
+
+/** In km/h, as radios tell it. */
+private const val WALKING = 2
+
+/** What the firmware and the official app use. The description of the field says 1/100 degree, which is not so. */
+private const val DEGREES_PER_TRACK = 1e-5
+private const val COURSE_LASTS = 60 // seconds
+
 private const val PUBLIC_KEY_BYTES = 32

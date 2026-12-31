@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import io.github.thecoolestname36.meshnode.radio.Course
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -41,6 +42,10 @@ fun isIdle(time: Int, now: Int): Boolean = time == 0 || now - time > IDLE_AFTER_
 
 /** The nearest of the eight compass directions. */
 fun compassText(degrees: Double): String = COMPASS[(degrees / 45).roundToInt().mod(COMPASS.size)]
+
+/** Which way a node moves, and how fast. */
+fun courseText(course: Course): String =
+    "${compassText(course.degrees)}, ${(course.kilometresPerHour * 1000 / METRES_PER_MILE).roundToInt()} mph"
 
 private val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 

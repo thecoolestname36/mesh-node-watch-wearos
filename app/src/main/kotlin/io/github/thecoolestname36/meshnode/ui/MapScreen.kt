@@ -37,9 +37,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -166,7 +168,7 @@ private val WorldPointSaver = listSaver<WorldPoint?, Double>(
 )
 
 /** A node on the map. */
-private class Dot(val node: Node, val at: WorldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?)
+private class Dot(val node: Node, val at: WorldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?, val course: Float?)
 
 @Composable
 private fun FieldView(
@@ -209,7 +211,7 @@ private fun FieldView(
         val fix = node.fix ?: return null
         // The own place is new every few seconds, so its age only matters when that has stopped.
         val age = ageText(fix.time, now).takeUnless { node === own && it == "now" }
-        return Dot(node, fix.place.toWorld(), node === own, isIdle(fix.time, now), age)
+        return Dot(node, fix.place.toWorld(), node === own, isIdle(fix.time, now), age, mesh.courseOf(node)?.degrees?.toFloat())
     }
     // The own dot is drawn last, so that no other one covers it. Idle ones come first.
     val dots = others.mapNotNull(::dot).sortedBy { !it.isIdle } + listOfNotNull(own?.let(::dot))
@@ -321,6 +323,22 @@ private fun DrawScope.drawDot(dot: Dot, at: Offset) {
     // A ring around the dot, not a larger dot under it, which would show through an idle one.
     drawCircle(if (dot.isOwn) Color.White else Look.Ground, radius + edge / 2, at, dot.opacity, Stroke(edge))
     drawCircle(if (dot.isOwn) Look.Own else Look.Node, radius, at, dot.opacity)
+    if (dot.course != null) {
+        // A point on the ring, towards where the node is moving. The map has north up.
+        val tip = radius + edge + ARROW.toPx()
+        val foot = radius + edge / 2
+        val half = radius * 0.75f
+        val arrow = Path().apply {
+            moveTo(at.x, at.y - tip)
+            lineTo(at.x + half, at.y - foot)
+            lineTo(at.x - half, at.y - foot)
+            close()
+        }
+        rotate(dot.course, at) {
+            drawPath(arrow, Look.Ground, dot.opacity, Stroke(2.dp.toPx())) // or it would be lost on a bright map
+            drawPath(arrow, Color.White, dot.opacity)
+        }
+    }
 }
 
 /** The short name, and under it a clock and the age of the position. */
@@ -332,7 +350,7 @@ private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
     val clockSpace = 2 * clock + 3.dp.toPx()
     val width = maxOf(name.size.width.toFloat(), if (age != null) clockSpace + age.size.width else 0f)
     val height = name.size.height + (age?.size?.height ?: 0)
-    val corner = Offset(at.x + (DOT_RADIUS + DOT_EDGE + 2.dp).toPx(), at.y - height / 2f)
+    val corner = Offset(at.x + (DOT_RADIUS + DOT_EDGE + 2.dp + if (dot.course != null) ARROW else 0.dp).toPx(), at.y - height / 2f)
 
     drawRoundRect(Look.Ground, corner, Size(width + 2 * margin, height.toFloat()), CornerRadius(margin), alpha = dot.opacity)
     drawText(name, Look.Text, corner + Offset(margin, 0f), dot.opacity)
@@ -351,6 +369,7 @@ private val NAME_STYLE = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bol
 private val AGE_STYLE = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
 private val DOT_RADIUS = 7.dp
 private val DOT_EDGE = 3.dp
+private val ARROW = 7.dp
 
 /** A finger covers a dot, so a tap this near to one is meant for it. */
 private val TOUCH_RADIUS = 24.dp

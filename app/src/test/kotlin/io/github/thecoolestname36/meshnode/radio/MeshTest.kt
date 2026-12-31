@@ -85,6 +85,37 @@ class MeshTest {
     }
 
     @Test
+    fun `a node that moves tells where it is heading`() {
+        val mesh = Mesh().after(ready(node(OTHER, "ANN", position(45.0, -30.0, 100))))
+            .heard(packet(channel = 0, rssi = -80, payload = moving(track = 13_550_000, speed = 5, time = 100)))
+
+        assertEquals(Course(135.5, 5, 100), mesh.courseOf(mesh.nodes.getValue(OTHER)))
+    }
+
+    @Test
+    fun `a node that stands still, or does not say, is heading nowhere`() {
+        val before = Mesh().after(ready(node(OTHER, "ANN", position(45.0, -30.0, 110))))
+            .heard(packet(channel = 0, rssi = -80, payload = moving(track = 9_000_000, speed = 5, time = 100)))
+
+        listOf(moving(9_000_000, speed = 1, time = 110), moving(9_000_000, speed = null, time = 110), moving(null, speed = 5, time = 110)).forEach {
+            val mesh = before.heard(packet(channel = 0, rssi = -80, payload = it))
+            assertEquals(null, mesh.courseOf(mesh.nodes.getValue(OTHER)))
+        }
+    }
+
+    @Test
+    fun `a direction does not outlast the place it was told with by more than a minute`() {
+        fun courseAt(time: Int): Course? {
+            val mesh = Mesh().after(ready(node(OWN, "ME", position(45.0, -30.0, 100))))
+                .heard(packet(channel = 0, rssi = -80, payload = moving(track = 0, speed = 5, time = 100), from = OWN))
+                .after(changed(node(OWN, "ME", position(45.1, -30.0, time))))
+            return mesh.courseOf(mesh.nodes.getValue(OWN))
+        }
+        assertEquals(Course(0.0, 5, 100), courseAt(160))
+        assertEquals(null, courseAt(161))
+    }
+
+    @Test
     fun `replayed positions, empty positions and other packets do not tell a channel`() {
         val before = Mesh(fixChannels = mapOf(OTHER to 1)).after(ready(node(OTHER, "ANN")))
 
@@ -167,14 +198,20 @@ class MeshTest {
         it.time = time
     }.build()
 
+    private fun moving(track: Int?, speed: Int?, time: Int) = position(45.0, -30.0, time).newBuilder().also {
+        it.ground_track = track
+        it.ground_speed = speed
+    }.build()
+
     private fun packet(
         channel: Int,
         rssi: Int?,
         transport: TransportMechanism = TransportMechanism.TRANSPORT_LORA,
         port: PortNum = PortNum.POSITION_APP,
         payload: Position = position(45.0, -30.0, time = 100),
+        from: Int = OTHER,
     ) = MeshPacket.Builder().also {
-        it.from = OTHER
+        it.from = from
         it.channel = channel
         it.rx_rssi = rssi
         it.transport_mechanism = transport

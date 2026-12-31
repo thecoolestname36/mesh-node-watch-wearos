@@ -115,6 +115,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
 - `SendState.Acked` also comes when somebody only repeated a direct message. `MeshEvent.RoutingReport` tells who confirmed it.
 - Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none.
+- Only a live position packet carries a direction (`ground_track`); the radio does not keep it. It is in 0.00001 degree, not in
+  1/100 as the protobuf says, and is where a node moves, not where it looks. Without speed a GPS makes it up.
 - Only a live position packet says on which channel it came. Firmware 2.8 replays stored ones after connecting: received over
   LoRa, but without `rx_rssi`.
 - Values that the navigation gets when it is built stay as they were. Screens must read state inside `composable { }`.

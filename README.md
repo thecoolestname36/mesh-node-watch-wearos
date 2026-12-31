@@ -60,6 +60,7 @@ phone, server or account is needed.
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
 | Go back to yourself | Tap an empty spot on the map |
+| See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
 | Read about a node | Tap its dot, or press "Nodes" |
 | Write in a channel | "Chat", pick the channel, "Write" |
 | Write to one person | Open the node, "Direct messages", "Write" |

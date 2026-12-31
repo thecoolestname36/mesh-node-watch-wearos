@@ -61,6 +61,7 @@ fun NodesScreen(
             if (onOpenRadio != null) {
                 item {
                     FilledTonalButton(
+                        border = Look.Outline,
                         onClick = onOpenRadio,
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                         transformation = SurfaceTransformation(shape),
@@ -98,6 +99,7 @@ fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, 
 @Composable
 private fun TransformingLazyColumnItemScope.NodeButton(mesh: Mesh, node: Node, now: Int, shape: TransformationSpec, onOpen: (Int) -> Unit) =
     FilledTonalButton(
+        border = Look.Outline,
         onClick = { onOpen(node.num) },
         modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
         transformation = SurfaceTransformation(shape),

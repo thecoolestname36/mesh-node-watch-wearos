@@ -168,7 +168,8 @@ fun MapScreen(
 @Composable
 private fun MapButton(text: String, onClick: () -> Unit, color: Color = Look.Text) = CompactButton(
     onClick = onClick,
-    colors = ButtonDefaults.buttonColors(containerColor = Look.Ground, contentColor = color),
+    colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = color),
+    border = Look.Outline,
 ) { Text(text) }
 
 private val WorldPointSaver = listSaver<WorldPoint?, Double>(

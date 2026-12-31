@@ -118,7 +118,8 @@ class Radio(
     private suspend fun follow(handle: MessageHandle) {
         var hasLeft = false
         handle.state.collect { now ->
-            hasLeft = hasLeft || now is SendState.Sent
+            // The radio gives up only after it has sent a message several times. When that is quick, Sent may have been skipped.
+            hasLeft = hasLeft || now is SendState.Sent || now is SendState.Failed && now.reason == SendFailure.MaxRetransmit
             messages.setDelivery(
                 handle.id.raw,
                 when (now) {

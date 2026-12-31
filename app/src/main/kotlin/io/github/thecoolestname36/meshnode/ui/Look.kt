@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.ColorScheme
 
 /** The colours of a state park: pine, fern and bark, on the black of the woods at night. */
@@ -27,14 +29,16 @@ object Look {
     /** What is left of the brightness of the map picture, so that dots and names stand out. */
     const val PICTURE_BRIGHTNESS = 0.55f
 
-    private val Moss = Color(0xFF86B378)
+    /** Around whatever is black: a row of a list, a message of somebody else, a button on the map. */
+    val Outline = BorderStroke(1.5.dp, Node)
+
     private val Pine = Color(0xFF274430)
     private val Bark = Color(0xFF4A3626)
     private val Sand = Color(0xFFC9AA8C)
 
     /** The same for the buttons and lists of all screens. */
     val Colors = ColorScheme(
-        primary = Moss,
+        primary = Node,
         primaryDim = Color(0xFF6C985F),
         primaryContainer = Pine,
         onPrimary = Color(0xFF0D1F0F),
@@ -49,9 +53,9 @@ object Look {
         tertiaryContainer = Color(0xFF214854),
         onTertiary = Color(0xFF0C2A33),
         onTertiaryContainer = Color(0xFFD0EAF2),
-        surfaceContainerLow = Color(0xFF1F1812),
-        surfaceContainer = Color(0xFF32271D),
-        surfaceContainerHigh = Color(0xFF45372A),
+        surfaceContainerLow = Color.Black,
+        surfaceContainer = Color.Black,
+        surfaceContainerHigh = Color(0xFF16241A),
         onSurface = Text,
         onSurfaceVariant = Color(0xFFCBC3B6),
         outline = Color(0xFF93897B),

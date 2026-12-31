@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -38,7 +38,7 @@ fun NodeScreen(mesh: Mesh, num: Int, now: Int, onWrite: () -> Unit) {
                 }
             }
             if (node != null && num != mesh.ownNum) {
-                item { FilledTonalButton(onWrite, Modifier.fillMaxWidth()) { Text("Direct messages") } }
+                item { Button(onWrite, Modifier.fillMaxWidth()) { Text("Direct messages") } }
             }
         }
     }

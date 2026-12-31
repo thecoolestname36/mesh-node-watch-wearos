@@ -70,6 +70,7 @@ private fun PinPad(onEnter: (String) -> Unit) = ScreenScaffold(timeText = {}) {
                         modifier = Modifier.size(width = 52.dp, height = 40.dp)
                             .semantics { if (key == '⌫') contentDescription = "Delete" },
                         colors = TextButtonDefaults.filledTonalTextButtonColors(),
+                        border = Look.Outline,
                     ) { Text(key.toString(), style = MaterialTheme.typography.titleMedium) }
                 }
             }

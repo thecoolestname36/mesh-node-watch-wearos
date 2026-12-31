@@ -108,6 +108,7 @@ private fun RadioList(bluetooth: Bluetooth, chosen: ChosenRadio?, onPick: (Nearb
             }
             items(radios, key = { it.address }) { radio ->
                 FilledTonalButton(
+                    border = Look.Outline,
                     onClick = { onPick(radio) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),

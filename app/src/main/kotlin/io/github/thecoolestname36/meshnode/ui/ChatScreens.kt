@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +71,7 @@ fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
                 val inChat = messages.filter { it.chat == chat }
                 val unread = inChat.count { !it.isRead }
                 FilledTonalButton(
+                    border = Look.Outline,
                     onClick = { onOpen(chat) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
@@ -193,18 +197,23 @@ fun ChatScreen(
 private fun Bubble(message: Message, head: String, onClick: (() -> Unit)?, modifier: Modifier) =
     Box(modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = if (message.isOwn) Alignment.CenterEnd else Alignment.CenterStart) {
         val colors = MaterialTheme.colorScheme
+        val shape = RoundedCornerShape(16.dp)
+        val canRepeat = onClick != null
+        val isGreen = message.isOwn && !canRepeat // one that did not get through stands out
+        val text = if (isGreen) colors.onPrimary else colors.onSurface
         Column(
             Modifier.fillMaxWidth(0.88f)
-                .background(if (message.isOwn) colors.primaryContainer else colors.surfaceContainer, RoundedCornerShape(16.dp))
+                .background(if (isGreen) colors.primary else Color.Black, shape)
+                .then(if (isGreen) Modifier else Modifier.border(if (canRepeat) Look.Outline.copy(brush = SolidColor(Look.Warning)) else Look.Outline, shape))
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
                 head,
-                color = if (onClick != null) colors.error else colors.onSurfaceVariant,
+                color = if (canRepeat) Look.Warning else if (isGreen) text else colors.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )
-            Text(message.text, style = MaterialTheme.typography.bodyMedium)
+            Text(message.text, color = text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 

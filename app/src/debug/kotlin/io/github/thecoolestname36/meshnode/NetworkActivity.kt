@@ -15,6 +15,11 @@ import org.meshtastic.sdk.transport.tcp.TcpTransport
 class NetworkActivity : MainActivity() {
     override val bluetooth: Bluetooth? = null
 
+    private val host get() = intent.getStringExtra("host") ?: BuildConfig.RADIO_HOST
+
+    /** Here the radio is not chosen in the app, which would forget the one before. */
+    override val belongsTo get() = " $host"
+
     override val transports: Flow<(() -> RadioTransport)?>
-        get() = flowOf((intent.getStringExtra("host") ?: BuildConfig.RADIO_HOST).takeIf { it.isNotEmpty() }?.let { host -> { TcpTransport(host) } })
+        get() = host.let { address -> flowOf(if (address.isEmpty()) null else ({ TcpTransport(address) })) }
 }

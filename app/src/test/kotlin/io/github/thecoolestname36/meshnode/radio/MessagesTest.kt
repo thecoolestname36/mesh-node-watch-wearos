@@ -115,11 +115,12 @@ class MessagesTest {
 
     @Test
     fun `a chat can be opened as long as there are messages in it, also when the radio no longer has its channel`() {
-        val messages = listOf(message(1, Chat.With(8)), message(2, Chat.InChannel(5)), message(3, Chat.InChannel(0)), message(4, Chat.With(9)), message(5, Chat.With(8)))
+        val messages = listOf(Chat.With(8), Chat.InChannel(5), Chat.InChannel(0), Chat.With(9), Chat.With(8)).mapIndexed(::message)
         val mesh = Mesh(channels = listOf(0, 2).map { MeshChannel(it, "c$it", hasPrivateKey = true, LocationSharing.Off) })
+        val direct = listOf(Chat.With(8), Chat.With(9)) // the latest first
 
-        assertEquals(listOf(Chat.InChannel(0), Chat.InChannel(2), Chat.InChannel(5), Chat.With(8), Chat.With(9)), mesh.chats(messages))
-        assertEquals(listOf(Chat.InChannel(0), Chat.InChannel(5), Chat.With(8), Chat.With(9)), Mesh().chats(messages), "before the radio told its channels")
+        assertEquals(listOf(0, 2, 5).map(Chat::InChannel) + direct, mesh.chats(messages))
+        assertEquals(listOf(0, 5).map(Chat::InChannel) + direct, Mesh().chats(messages), "before the radio told its channels")
     }
 
     @Test

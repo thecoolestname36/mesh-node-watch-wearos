@@ -136,8 +136,8 @@ class MeshTest {
         val before = Mesh().after(ready(node(OTHER, "ANN", position(45.0, -30.0, 110))))
             .heard(packet(channel = 0, rssi = -80, payload = moving(track = 9_000_000, speed = 5, time = 100)))
 
-        listOf(moving(9_000_000, speed = 1, time = 110), moving(9_000_000, speed = null, time = 110), moving(null, speed = 5, time = 110)).forEach {
-            val mesh = before.heard(packet(channel = 0, rssi = -80, payload = it))
+        listOf(9_000_000 to 1, 9_000_000 to null, null to 5).forEach { (track, speed) ->
+            val mesh = before.heard(packet(channel = 0, rssi = -80, payload = moving(track, speed, time = 110)))
             assertEquals(null, mesh.courseOf(mesh.nodes.getValue(OTHER)))
         }
     }

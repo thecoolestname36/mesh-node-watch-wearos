@@ -8,7 +8,8 @@ import kotlin.test.assertEquals
 class ShownTest {
     private val mesh = Mesh(
         ownNum = 1,
-        nodes = listOf(node(1, 45.0), node(2, 45.002), node(3, 45.001), node(4, null, heard = 10), node(5, null, heard = 20)).associateBy { it.num },
+        nodes = listOf(node(1, 45.0), node(2, 45.002), node(3, 45.001), node(4, null, heard = 10), node(5, null, heard = 20))
+            .associateBy { it.num },
         channels = listOf(0, 1, 2).map { MeshChannel(it, "c$it", hasPrivateKey = true, LocationSharing.Off) },
         fixChannels = mapOf(2 to 1, 3 to 2),
     )

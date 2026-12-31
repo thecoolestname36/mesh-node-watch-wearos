@@ -405,7 +405,8 @@ class RadioTest {
         side.tell { config_complete_id = NODES_ONLY }
     }
 
-    private fun FakeRadioTransport.tell(build: FromRadio.Builder.() -> Unit) = injectFrame(FromRadio.Builder().apply(build).build().toFrame())
+    private fun FakeRadioTransport.tell(build: FromRadio.Builder.() -> Unit) =
+        injectFrame(FromRadio.Builder().apply(build).build().toFrame())
 
     private fun textPacket(
         id: Int,

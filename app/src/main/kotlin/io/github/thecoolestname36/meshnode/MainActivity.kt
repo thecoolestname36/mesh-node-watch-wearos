@@ -32,7 +32,10 @@ import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.RadioTransport
 
 open class MainActivity : ComponentActivity() {
-    private val settings by lazy { Settings(getSharedPreferences(localClassName, MODE_PRIVATE)) }
+    /** Ends the names of the files in which the app keeps things, where one for all radios would mix them up. */
+    protected open val belongsTo = ""
+
+    private val settings by lazy { Settings(getSharedPreferences(localClassName + belongsTo, MODE_PRIVATE)) }
 
     /** Null in a build for the simulator, which reaches the radio another way. */
     protected open val bluetooth: Bluetooth? by lazy { Bluetooth(this) }
@@ -43,13 +46,14 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val messages = Messages(File(filesDir, "messages"))
+        val messages = Messages(File(filesDir, "messages$belongsTo"))
         lifecycleScope.launch(Dispatchers.IO) { messages.keep() }
         val radio = Radio(messages, settings.fixChannels)
         val isWriting = MutableStateFlow(false)
         lifecycleScope.launch {
             // Connected only while the app can be seen, or while the input of the watch covers it.
-            val isInUse = lifecycle.currentStateFlow.combine(isWriting) { state, writing -> writing || state.isAtLeast(Lifecycle.State.STARTED) }
+            val isInUse = lifecycle.currentStateFlow
+                .combine(isWriting) { state, writing -> writing || state.isAtLeast(Lifecycle.State.STARTED) }
             isInUse.distinctUntilChanged().combine(transports) { inUse, transport -> transport.takeIf { inUse } }
                 .collectLatest { transport -> if (transport != null) radio.stayConnected(transport) }
         }

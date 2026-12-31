@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.AdminMessage
@@ -18,19 +22,25 @@ import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.ToRadio
 import org.meshtastic.proto.User
+import org.meshtastic.sdk.Frame
 import org.meshtastic.sdk.NodeId
+import org.meshtastic.sdk.RadioTransport
 import org.meshtastic.sdk.TransportIdentity
 import org.meshtastic.sdk.testing.FakeRadioTransport
 import org.meshtastic.sdk.testing.toFrame
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class RadioTest {
-    private val fake = FakeRadioTransport(TransportIdentity("fake:test"), autoHandshake = true, nodeNum = 7)
+    private val fake = FakeRadioTransport(TransportIdentity("fake:test"), autoHandshake = true, nodeNum = 7, autoQueueStatus = true)
     private val messages = Messages(File("does/not/exist"))
     private val radio = Radio(messages, refreshEvery = 100.milliseconds)
 
@@ -64,13 +74,19 @@ class RadioTest {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }
             radio.mesh.first { it.link == Link.Connected }
+            // Also not as an answer to somebody who writes, or who asks where this node is.
+            fake.injectPacket(textPacket(id = 11, from = 9, channel = 0, "Anybody?"))
+            fake.injectPacket(textPacket(id = 12, from = 9, channel = 0, "You there?", to = 7))
+            fake.injectPacket(textPacket(id = 13, from = 9, channel = 0, "", to = 7, port = PortNum.POSITION_APP))
+            messages.list.first { it.size == 2 }
             while (nodeListRequests() < 3) delay(20)
             connection.cancelAndJoin()
 
-            // The SDK asks the radio itself for its name; that stays between the app and the radio.
+            // The SDK asks the radio itself for its name; that stays between the app and the radio, and changes nothing there.
             fake.outboundPackets().forEach { packet ->
                 assertEquals(7, packet.to, "a packet for another node")
                 assertEquals(PortNum.ADMIN_APP, packet.decoded?.portnum)
+                assertEquals(true, AdminMessage.ADAPTER.decode(packet.decoded!!.payload).get_owner_request, "not only a question")
             }
             // A heartbeat with nonce 1 makes the radio tell the mesh its name.
             assertTrue(sent().none { it.heartbeat?.nonce == 1 })
@@ -120,12 +136,144 @@ class RadioTest {
             radio.send(Chat.InChannel(0), "Hello?")
             assertEquals(Delivery.NotSent, messages.list.value.single().delivery)
 
-            val connection = launch { radio.stayConnected { fake } }
-            radio.mesh.first { it.link == Link.Connected }
-            while (nodeListRequests() < 3) delay(20)
+            // Nor while the radio has been reached, but has not answered yet.
+            val silent = FakeRadioTransport(TransportIdentity("fake:silent"))
+            val connection = launch { radio.stayConnected { silent } }
+            while (sent(silent).none { it.want_config_id == SETTINGS_ONLY }) delay(20)
+            radio.send(Chat.InChannel(0), "Too early")
+            messages.list.first { all -> all.size == 2 && all.all { it.delivery == Delivery.NotSent } }
+            play(silent) { tellNodes(silent) }.also {
+                radio.mesh.first { it.link == Link.Connected }
+                while (sent(silent).count { it.want_config_id == NODES_ONLY } < 3) delay(20)
+                it.cancelAndJoin()
+            }
             connection.cancelAndJoin()
 
-            assertEquals(0, fake.outboundPackets().count { it.decoded?.portnum == PortNum.TEXT_MESSAGE_APP })
+            assertEquals(0, texts(silent).size)
+            assertTrue(messages.list.value.all { it.delivery == Delivery.NotSent })
+        }
+    }
+
+    @Test
+    fun `a text stays in the chat, also when the connection ends at the same moment`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            radio.send(Chat.InChannel(0), "Still there?")
+            radio.send(Chat.With(9), "And you?")
+            connection.cancelAndJoin()
+
+            assertEquals(setOf("Still there?", "And you?"), messages.list.value.map { it.text }.toSet())
+        }
+    }
+
+    @Test
+    fun `sent means that the radio said so`() = runBlocking {
+        withTimeout(20.seconds) {
+            val link = object : RadioTransport by fake {
+                @Volatile
+                var isDead = false // it has broken, and nobody knows yet
+
+                override suspend fun send(frame: Frame) = if (isDead) awaitCancellation() else fake.send(frame)
+            }
+            val connection = launch { radio.stayConnected { link } }
+            radio.mesh.first { it.link == Link.Connected }
+            link.isDead = true
+            radio.send(Chat.InChannel(0), "Anybody?")
+            delay(500)
+            assertEquals(Delivery.Sending, messages.list.value.single().delivery)
+
+            connection.cancelAndJoin()
+            assertEquals(Delivery.Unconfirmed, messages.list.value.single().delivery, "for all the app knows, the radio still got it")
+        }
+    }
+
+    @Test
+    fun `news that comes faster than the app looks does not turn a text that went out into one that did not`() = runBlocking {
+        withTimeout(30.seconds) {
+            val news = listOf<(Int) -> Unit>(
+                { id -> fake.injectRoutingError(id, Routing.Error.MAX_RETRANSMIT) }, // the radio gave up at once
+                { fake.simulateError(IOException("gone")) }, // the link broke
+            )
+            news.forEach { happen ->
+                messages.forget()
+                val link = object : RadioTransport by fake {
+                    override suspend fun send(frame: Frame) {
+                        fake.send(frame)
+                        val packet = ToRadio.ADAPTER.decode(frame.bytes.substring(FRAME_HEADER)).packet
+                        if (packet?.decoded?.portnum == PortNum.TEXT_MESSAGE_APP) happen(packet.id)
+                    }
+                }
+                val connection = launch { radio.stayConnected { link } }
+                radio.mesh.first { it.link == Link.Connected }
+                radio.send(Chat.InChannel(0), "Hello?")
+                Thread.sleep(300) // the app is busy
+                messages.list.first { it.single().delivery == Delivery.Unconfirmed }
+                connection.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun `nothing is lost while the app is busy`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            fake.injectPacket(textPacket(id = 1, from = 9, channel = 0, "first"))
+            (2..400).forEach { fake.injectPacket(textPacket(it, from = 9, channel = 0, "", port = PortNum.PRIVATE_APP)) }
+            Thread.sleep(500)
+            messages.list.first { it.singleOrNull()?.text == "first" }
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `a radio that needs long for its nodes gets a rest before it is asked again`() = runBlocking {
+        withTimeout(20.seconds) {
+            val slow = FakeRadioTransport(TransportIdentity("fake:slow"))
+            val connection = launch { radio.stayConnected { slow } }
+            var ended: TimeSource.Monotonic.ValueTimeMark? = null
+            val rests = mutableListOf<Duration>()
+            val radioSide = play(slow) {
+                ended?.let { rests += it.elapsedNow() }
+                tellNodes(slow, takes = 300.milliseconds)
+                ended = TimeSource.Monotonic.markNow()
+            }
+            while (rests.size < 3) delay(20)
+            radioSide.cancelAndJoin()
+            connection.cancelAndJoin()
+
+            assertTrue(rests.all { it > 600.milliseconds }, "the rests were $rests, for lists that take 300 ms")
+        }
+    }
+
+    @Test
+    fun `a session is over only when its link is down, and leaves nothing open`() = runBlocking {
+        withTimeout(20.seconds) {
+            listOf(true, false).forEach { answers ->
+                val log = CopyOnWriteArrayList<String>()
+                repeat(2) {
+                    val inner = FakeRadioTransport(TransportIdentity("fake:slow"), autoHandshake = answers, nodeNum = 7)
+                    val link = object : RadioTransport by inner, AutoCloseable {
+                        override suspend fun disconnect() = withContext(NonCancellable) {
+                            delay(200)
+                            inner.disconnect()
+                            log += "down"
+                        }
+
+                        override fun close() {
+                            log += "closed"
+                        }
+                    }
+                    val connection = launch { radio.stayConnected { link } }
+                    // One that never answers is left while it is still connecting.
+                    if (answers) radio.mesh.first { it.link == Link.Connected } else while (inner.outboundFrames().isEmpty()) delay(20)
+                    connection.cancelAndJoin()
+                    log += "over"
+                }
+                delay(400)
+                assertEquals(listOf("down", "closed", "over", "down", "closed", "over"), log.toList(), "a radio that answers: $answers")
+            }
         }
     }
 
@@ -170,6 +318,29 @@ class RadioTest {
     }
 
     @Test
+    fun `a direct message that its receiver could not read does not look as if it had arrived`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            // The first one is what a radio says that does not have our key yet, the second when it cannot decode the message at all.
+            listOf(Routing.Error.PKI_UNKNOWN_PUBKEY, Routing.Error.NO_CHANNEL).forEach { error ->
+                listOf(true, false).forEach { wasPassedOn ->
+                    messages.forget()
+                    radio.send(Chat.With(9), "Just for you")
+                    val id = messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single().id
+                    if (wasPassedOn) fake.injectRoutingAck(id, fromNode = 7) // the usual order: somebody repeats it first
+                    fake.injectRoutingError(id, error, fromNode = 9)
+                    messages.list.first { it.single().delivery == Delivery.Refused }
+                    fake.injectRoutingAck(id, fromNode = 7)
+                    delay(100)
+                    assertEquals(Delivery.Refused, messages.list.value.single().delivery)
+                }
+            }
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun `a direct message without the key of its receiver is not sent`() = runBlocking {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }
@@ -186,60 +357,79 @@ class RadioTest {
     fun `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`() = runBlocking {
         withTimeout(20.seconds) {
             val forgetful = FakeRadioTransport(TransportIdentity("fake:forgetful"))
-            fun answer(build: FromRadio.Builder.() -> Unit) = forgetful.injectFrame(FromRadio.Builder().apply(build).build().toFrame())
             val radio = Radio(messages, stallsAfter = 400.milliseconds)
             val connection = launch { radio.stayConnected { forgetful } }
-            val radioSide = launch {
-                var answered = 0
-                var listRequests = 0
-                while (true) {
-                    val asked = sent(forgetful)
-                    asked.drop(answered).forEach { request ->
-                        // The last question of the SDK, for the name of the radio.
-                        request.packet?.let { forgetful.injectAdminResponse(it.id, AdminMessage.Builder().also { m -> m.get_owner_response = User.Builder().build() }.build()) }
-                        when (request.want_config_id) {
-                            SETTINGS_ONLY -> {
-                                answer { my_info = MyNodeInfo.Builder().also { it.my_node_num = 7 }.build() }
-                                answer { config_complete_id = SETTINGS_ONLY }
-                            }
-
-                            NODES_ONLY -> if (++listRequests > 1) {
-                                answer { node_info = NodeInfo.Builder().also { it.num = 7 }.build() }
-                                answer { config_complete_id = NODES_ONLY }
-                            }
-                        }
-                    }
-                    answered = asked.size
+            var listRequests = 0
+            val radioSide = play(forgetful) {
+                if (++listRequests > 1) {
+                    tellNodes(forgetful)
+                } else {
                     // Each is handed over once, to the connection that is about to stall.
-                    if (listRequests == 1 && asked.count { it.want_config_id == SETTINGS_ONLY } == 1) {
-                        forgetful.injectPacket(textPacket(id = 21, from = 9, channel = 0, "chatter"))
-                        forgetful.injectPacket(textPacket(id = 22, from = 9, channel = 0, "for you", to = 7))
-                    }
-                    delay(50)
+                    forgetful.injectPacket(textPacket(id = 21, from = 9, channel = 0, "chatter"))
+                    forgetful.injectPacket(textPacket(id = 22, from = 9, channel = 0, "for you", to = 7))
                 }
             }
 
             assertEquals(7, radio.mesh.first { it.link == Link.Connected && it.own != null }.ownNum)
             assertEquals(2, sent(forgetful).count { it.want_config_id == SETTINGS_ONLY }, "one new start was enough")
-            assertEquals(setOf(Chat.InChannel(0) to "chatter", Chat.With(9) to "for you"), messages.list.value.map { it.chat to it.text }.toSet())
+            val got = messages.list.value.map { it.chat to it.text }.toSet()
+            assertEquals(setOf(Chat.InChannel(0) to "chatter", Chat.With(9) to "for you"), got)
             radioSide.cancelAndJoin()
             connection.cancelAndJoin()
         }
     }
 
-    private fun textPacket(id: Int, from: Int, channel: Int, text: String, to: Int = NodeId.BROADCAST.raw) = MeshPacket.Builder().also {
+    /** Plays the radio [side] by hand. [onListWanted] is called each time when the app asks for the nodes. */
+    private fun CoroutineScope.play(side: FakeRadioTransport, onListWanted: suspend () -> Unit) = launch {
+        var answered = 0
+        while (true) {
+            val asked = sent(side)
+            asked.drop(answered).forEach { request ->
+                // The last question of the SDK, for the name of the radio.
+                val name = AdminMessage.Builder().also { it.get_owner_response = User.Builder().build() }.build()
+                request.packet?.let { side.injectAdminResponse(it.id, name, fromNode = 7) }
+                if (request.want_config_id == SETTINGS_ONLY) {
+                    side.tell { my_info = MyNodeInfo.Builder().also { it.my_node_num = 7 }.build() }
+                    side.tell { config_complete_id = SETTINGS_ONLY }
+                }
+                if (request.want_config_id == NODES_ONLY) onListWanted()
+            }
+            answered = asked.size
+            delay(20)
+        }
+    }
+
+    private suspend fun tellNodes(side: FakeRadioTransport, takes: Duration = Duration.ZERO) {
+        side.tell { node_info = NodeInfo.Builder().also { it.num = 7 }.build() }
+        delay(takes)
+        side.tell { config_complete_id = NODES_ONLY }
+    }
+
+    private fun FakeRadioTransport.tell(build: FromRadio.Builder.() -> Unit) = injectFrame(FromRadio.Builder().apply(build).build().toFrame())
+
+    private fun textPacket(
+        id: Int,
+        from: Int,
+        channel: Int,
+        text: String,
+        to: Int = NodeId.BROADCAST.raw,
+        port: PortNum = PortNum.TEXT_MESSAGE_APP,
+    ) = MeshPacket.Builder().also {
         it.id = id
         it.from = from
         it.to = to
         it.channel = channel
         it.rx_time = 1000
         it.decoded = Data.Builder().also { data ->
-            data.portnum = PortNum.TEXT_MESSAGE_APP
+            data.portnum = port
             data.payload = text.encodeUtf8()
+            data.want_response = port == PortNum.POSITION_APP
         }.build()
     }.build()
 
     private fun sent(to: FakeRadioTransport = fake) = to.outboundFrames().map { ToRadio.ADAPTER.decode(it.bytes.substring(FRAME_HEADER)) }
+
+    private fun texts(of: FakeRadioTransport = fake) = of.outboundPackets().filter { it.decoded?.portnum == PortNum.TEXT_MESSAGE_APP }
 
     private fun nodeListRequests() = sent().count { it.want_config_id == NODES_ONLY }
 

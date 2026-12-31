@@ -50,7 +50,7 @@ fun MeshNodeApp(
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
     val now by secondsSince1970()
-    MaterialTheme(Look.Colors) {
+    MaterialTheme(Look.Colours) {
         AppScaffold {
             // Nothing works without a radio, so that comes first.
             LaunchedEffect(Unit) {

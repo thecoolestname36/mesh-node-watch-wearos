@@ -36,7 +36,7 @@ data class Message(
 enum class Delivery {
     Received,
 
-    /** On its way to the radio. */
+    /** On its way to the radio, which has not said yet that it took it. */
     Sending,
 
     /** The radio has it. */
@@ -47,6 +47,9 @@ enum class Delivery {
 
     /** The node that a direct message is for has confirmed it. */
     Delivered,
+
+    /** It reached the radio of the node that a direct message is for, but that could not read it: it lacks our key, mostly. */
+    Refused,
 
     /** It may have been sent, but nobody was heard passing it on. */
     Unconfirmed,
@@ -71,7 +74,8 @@ class Messages(private val file: File) {
         messages.map { message ->
             val isNews = when (delivery) {
                 Delivery.Delivered -> true
-                Delivery.Heard -> message.delivery != Delivery.Delivered
+                Delivery.Refused -> message.delivery != Delivery.Delivered
+                Delivery.Heard -> message.delivery != Delivery.Delivered && message.delivery != Delivery.Refused
                 else -> message.delivery == Delivery.Sending || message.delivery == Delivery.Sent
             }
             if (message.id == id && message.isOwn && isNews) message.copy(delivery = delivery) else message
@@ -85,7 +89,8 @@ class Messages(private val file: File) {
         messages.map { if (it.chat == chat && !it.isRead) it.copy(isRead = true) else it }
     }
 
-    fun remove(message: Message) = all.update { it - message }
+    /** Takes our own message [id] away, whatever became of it. */
+    fun remove(id: Int) = all.update { messages -> messages.filterNot { it.id == id && it.isOwn } }
 
     fun forget() {
         all.value = emptyList()
@@ -95,7 +100,8 @@ class Messages(private val file: File) {
     suspend fun keep() = all.filter { it != inFile }.collect { messages ->
         val unfinished = File(file.path + ".new")
         try {
-            DataOutputStream(unfinished.outputStream().buffered()).use { out ->
+            val stream = unfinished.outputStream()
+            DataOutputStream(stream.buffered()).use { out ->
                 out.writeInt(FORMAT)
                 out.writeInt(messages.size)
                 messages.forEach {
@@ -108,6 +114,8 @@ class Messages(private val file: File) {
                     out.writeUTF(it.delivery.name)
                     out.writeBoolean(it.isRead)
                 }
+                out.flush()
+                stream.fd.sync() // or a battery that dies now could leave an empty file under the good name
             }
             if (unfinished.renameTo(file)) inFile = messages
         } catch (_: IOException) {
@@ -118,7 +126,9 @@ class Messages(private val file: File) {
     private fun read(): List<Message> = try {
         DataInputStream(file.inputStream().buffered()).use { from ->
             if (from.readInt() != FORMAT) return emptyList()
-            List(from.readInt()) {
+            val count = from.readInt()
+            if (count !in 0..KEPT) return emptyList() // damaged, and could ask for more memory than there is
+            List(count) {
                 Message(
                     id = from.readInt(),
                     chat = if (from.readBoolean()) Chat.With(from.readInt()) else Chat.InChannel(from.readInt()),
@@ -144,10 +154,21 @@ class Messages(private val file: File) {
 
 val Message.isOwn get() = delivery != Delivery.Received
 
-private fun Message.settled() = when (delivery) {
-    Delivery.Sending -> copy(delivery = Delivery.NotSent)
-    Delivery.Sent -> copy(delivery = Delivery.Unconfirmed)
-    else -> this
+/** Whether it can be sent again: it did not get through, or nobody knows. */
+val Message.canRepeat get() = delivery == Delivery.NotSent || delivery == Delivery.Unconfirmed || delivery == Delivery.Refused
+
+/** Whether the radio still got a message that was on its way to it is not known either. */
+private fun Message.settled() =
+    if (delivery == Delivery.Sending || delivery == Delivery.Sent) copy(delivery = Delivery.Unconfirmed) else this
+
+/**
+ * The channels, then the nodes that wrote to us or we to them, the latest first. A channel that the radio no longer has, or
+ * has not told yet, is among them as long as there are messages from it: they can still be read.
+ */
+fun Mesh.chats(messages: List<Message>): List<Chat> {
+    val chats = messages.reversed().map { it.chat }.distinct()
+    val inUse = channels.map { Chat.InChannel(it.index) }
+    return inUse + (chats.filterIsInstance<Chat.InChannel>() - inUse.toSet()).sortedBy { it.index } + chats.filterIsInstance<Chat.With>()
 }
 
 /** The text that somebody else wrote to a whole channel or to us alone, or null when this is something else. */

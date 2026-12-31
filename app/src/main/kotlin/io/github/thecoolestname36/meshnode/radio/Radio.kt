@@ -3,18 +3,24 @@ package io.github.thecoolestname36.meshnode.radio
 
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -23,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.meshtastic.proto.FromRadio
+import org.meshtastic.proto.QueueStatus
 import org.meshtastic.sdk.ChannelIndex
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.InMemoryStorageProvider
@@ -43,9 +50,9 @@ import org.meshtastic.sdk.sendDirectMessageEncrypted
  *
  * @param messages where the texts of the channels go
  * @param fixChannels what [Mesh.fixChannels] was when the app was last open
- * @param refreshEvery how often to ask where the radio is. The radio tells the app about its own GPS only when it also
- *   tells the mesh, which can be minutes apart. Asking for its node list is answered by the radio itself, and the list
- *   starts with its own latest position.
+ * @param refreshEvery how often to ask where the radio is, at most. The radio tells the app about its own GPS only when it
+ *   also tells the mesh, which can be minutes apart. Asking for its node list is answered by the radio itself, and the list
+ *   starts with its own latest position. A long list is asked for less often, see [restAfter].
  * @param stallsAfter how long the radio may keep the app waiting for its settings or its nodes while it connects
  */
 class Radio(
@@ -64,7 +71,7 @@ class Radio(
     /**
      * Connects and stays connected until it is cancelled. What was read stays in [mesh].
      *
-     * @param transport opens the way to the radio, once for each session
+     * @param transport opens the way to the radio, once for each session. One that is [AutoCloseable] is closed after it.
      */
     suspend fun stayConnected(transport: () -> RadioTransport) {
         while (true) {
@@ -93,42 +100,52 @@ class Radio(
             add(Random.nextInt(), Delivery.NotSent)
             return
         }
-        scope.launch {
-            val handle = try {
-                when (chat) {
+        // Starts at once and always ends with the text in the chat, also when the connection ends at this very moment.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var handle: MessageHandle? = null
+            try {
+                handle = when (chat) {
                     is Chat.InChannel -> client.sendText(text, channel = ChannelIndex(chat.index))
                     is Chat.With -> client.sendDirectMessageEncrypted(NodeId(chat.node), text)
                 }
-            } catch (_: MeshtasticException) { // not connected at this moment
-                null
+            } catch (_: MeshtasticException) {
+                // Not connected at this moment.
+            } finally {
+                add(handle?.id?.raw ?: Random.nextInt(), if (handle == null) Delivery.NotSent else Delivery.Sending)
             }
-            add(handle?.id?.raw ?: Random.nextInt(), if (handle == null) Delivery.NotSent else Delivery.Sending)
-            if (handle != null) follow(handle)
+            handle?.let { follow(it) }
         }
     }
 
-    /** Who confirmed a message. The SDK calls it acknowledged as soon as anybody passed it on, also when it is for one node. */
-    private fun note(report: MeshEvent.RoutingReport) {
-        if (!report.isAck) return
-        val message = messages.list.value.find { it.id == report.requestId.raw && it.isOwn } ?: return
-        val isFromReceiver = message.chat == Chat.With(report.from.raw)
-        messages.setDelivery(message.id, if (isFromReceiver) Delivery.Delivered else Delivery.Heard)
+    /** The radio says that it took a message. The SDK calls one sent as soon as it is on its way to the radio. */
+    private fun note(receipt: QueueStatus) {
+        if (receipt.res == TAKEN || receipt.res == TAKEN_WITHOUT_RADIO) messages.setDelivery(receipt.mesh_packet_id, Delivery.Sent)
     }
 
+    /**
+     * Who confirmed a message, or refused it. The SDK calls it acknowledged as soon as anybody passed it on, also when it is
+     * for one node, and then no longer tells that this node could not read it.
+     */
+    private fun note(report: MeshEvent.RoutingReport) {
+        val message = messages.list.value.find { it.id == report.requestId.raw && it.isOwn } ?: return
+        val isFromReceiver = message.chat == Chat.With(report.from.raw)
+        when {
+            isFromReceiver -> messages.setDelivery(message.id, if (report.isAck) Delivery.Delivered else Delivery.Refused)
+            report.isAck -> messages.setDelivery(message.id, Delivery.Heard)
+            // What our own radio could not do comes in follow.
+        }
+    }
+
+    /** Waits for the end of a message, as far as the SDK knows it. */
     private suspend fun follow(handle: MessageHandle) {
-        var hasLeft = false
-        handle.state.collect { now ->
-            // The radio gives up only after it has sent a message several times. When that is quick, Sent may have been skipped.
-            hasLeft = hasLeft || now is SendState.Sent || now is SendState.Failed && now.reason == SendFailure.MaxRetransmit
-            messages.setDelivery(
-                handle.id.raw,
-                when (now) {
-                    is SendState.Queued -> Delivery.Sending
-                    is SendState.Sent -> Delivery.Sent
-                    is SendState.Acked, is SendState.Delivered -> Delivery.Heard
-                    is SendState.Failed -> if (hasLeft && now.reason in OPEN_END) Delivery.Unconfirmed else Delivery.NotSent
-                },
-            )
+        handle.state.first { now ->
+            when (now) {
+                is SendState.Queued, is SendState.Sent -> return@first false
+                is SendState.Acked, is SendState.Delivered -> messages.setDelivery(handle.id.raw, Delivery.Heard)
+                is SendState.Failed ->
+                    messages.setDelivery(handle.id.raw, if (now.reason in OPEN_END) Delivery.Unconfirmed else Delivery.NotSent)
+            }
+            true
         }
     }
 
@@ -139,6 +156,7 @@ class Radio(
             storage(InMemoryStorageProvider())
             autoReconnect(initialBackoff = 3.seconds, maxBackoff = 10.seconds, stableAfter = 5.seconds) // a radio needs a moment
             autoSyncTimeOnConnect(false) // the radio keeps its own time
+            sendAckTimeout(5.minutes) // as in the official app: the radio itself says much sooner when it has given up
             sessionReceive()
         }
         val hasStalled = CompletableDeferred<Boolean>()
@@ -164,7 +182,14 @@ class Radio(
             open = null
             coroutineContext.job.cancelChildren()
             messages.settle()
-            withContext(NonCancellable) { withTimeoutOrNull(10.seconds) { client.disconnect() } }
+            withContext(NonCancellable) {
+                withTimeoutOrNull(10.seconds) {
+                    client.disconnect()
+                    // It comes back early when it was still connecting. The next session must not meet the end of this one.
+                    client.connection.first { it is ConnectionState.Disconnected }
+                }
+                (transport as? AutoCloseable)?.close()
+            }
             state.update { it.copy(link = Link.NotConnected) }
         }
     }
@@ -179,7 +204,7 @@ class Radio(
         var lastAnswer = TimeSource.Monotonic.markNow()
         var hasToldAll = false
         val answers = launch {
-            fromRadio.collect {
+            everything().collect {
                 if (it.isAnswer()) lastAnswer = TimeSource.Monotonic.markNow()
                 if (it.config_complete_id == NODES_ONLY) hasToldAll = true // what the SDK does after that has its own limit
             }
@@ -195,6 +220,7 @@ class Radio(
     }
 
     private fun CoroutineScope.follow(client: RadioClient) {
+        val lists = Channel<Duration>(Channel.CONFLATED) // how long each list of nodes took, once it is complete
         launch {
             client.sessionEvents
                 .retry { it is RadioSessionOverflowException } // the SDK starts a new session, with a full list
@@ -207,8 +233,15 @@ class Radio(
             // Packets are taken from what comes in, not from the session. A radio hands over what waited for an app only
             // once, and the SDK holds that back until the connection is complete: with a stall it would be lost.
             var ownNum = state.value.ownNum
-            client.fromRadio.collect { message ->
+            var listSince: TimeSource.Monotonic.ValueTimeMark? = null
+            client.everything().collect { message ->
                 message.my_info?.let { ownNum = it.my_node_num }
+                message.queueStatus?.let(::note)
+                if (message.node_info != null && listSince == null) listSince = TimeSource.Monotonic.markNow()
+                if (message.config_complete_id != null) {
+                    if (message.config_complete_id == NODES_ONLY) lists.trySend(listSince?.elapsedNow() ?: Duration.ZERO)
+                    listSince = null
+                }
                 message.packet?.let { packet ->
                     packet.textMessage(ownNum, secondsSince1970())?.let(messages::add)
                     state.update { it.heard(packet) }
@@ -217,13 +250,25 @@ class Radio(
         }
         launch { client.connection.collect { now -> state.update { it.copy(link = now.toLink()) } } }
         launch {
-            while (true) {
-                delay(refreshEvery)
-                client.requestNodeDbRefresh()
+            for (took in lists) { // the first one comes while connecting
+                delay(restAfter(took))
+                while (!client.requestNodeDbRefresh()) delay(refreshEvery) // not connected at the moment
             }
         }
     }
+
+    /**
+     * How long to wait after a list that [took] so long. Over Bluetooth the list of a busy mesh takes many seconds, in which
+     * the radio passes on no messages, and firmware 2.8 tells the places of the others only after it, from the start each time.
+     */
+    private fun restAfter(took: Duration): Duration = (took * 3).coerceIn(refreshEvery, maxOf(refreshEvery, 1.minutes))
 }
+
+/**
+ * All that the radio sends. The SDK drops the oldest when the app is busy and falls behind, so everything is taken on the
+ * SDK's own thread and waits here instead.
+ */
+private fun RadioClient.everything() = fromRadio.flowOn(Dispatchers.Unconfined).buffer(Channel.UNLIMITED)
 
 /** Whether this belongs to what a radio tells an app that connects, and not to its daily traffic. */
 private fun FromRadio.isAnswer() = my_info != null || node_info != null || config != null || moduleConfig != null || channel != null ||
@@ -245,6 +290,10 @@ private val RETRY_AFTER = 10.seconds
 
 /** The number with which the SDK asks for the nodes, and with which the radio ends that answer. */
 private const val NODES_ONLY = 69421
+
+/** What a radio says of a message that it took: to send it, or to deal with it without sending. Firmware: `MeshTypes.h`. */
+private const val TAKEN = 0
+private const val TAKEN_WITHOUT_RADIO = 35
 
 /** With these a message may have gone out all the same. With any other failure the radio refused it. */
 private val OPEN_END = setOf(SendFailure.MaxRetransmit, SendFailure.AckTimeout, SendFailure.Timeout, SendFailure.Disconnected)

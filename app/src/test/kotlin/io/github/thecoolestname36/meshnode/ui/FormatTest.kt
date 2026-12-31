@@ -10,6 +10,7 @@ class FormatTest {
     fun `a course is a direction and a speed`() {
         assertEquals("SE, 3 mph", courseText(Course(135.5, 5, 0)))
         assertEquals("N, 62 mph", courseText(Course(359.0, 100, 0)))
+        assertEquals("N, 2485485 mph", courseText(Course(0.0, 4_000_000, 0)), "anybody can claim any speed")
     }
 
     @Test

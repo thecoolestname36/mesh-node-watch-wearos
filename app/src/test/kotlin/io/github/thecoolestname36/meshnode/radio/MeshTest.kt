@@ -103,6 +103,24 @@ class MeshTest {
         assertEquals(null, within(451_234_567, -301_234_567))
         assertEquals(null, within(451_234_567, -301_234_567, bits = 32))
         assertEquals(null, within(rounded(451_234_567, 13), -301_234_567), "only one of the two looks rounded")
+        val stored = within(rounded(451_234_567, 13), rounded(-301_234_567, 13), bits = 32)
+        assertEquals(2918.18, stored!!, absoluteTolerance = 3.0, "firmware 2.8 says 32 where it does not know")
+    }
+
+    @Test
+    fun `nodes on one spot are at the same place, however high`() {
+        fun at(altitude: Int?) = position(45.0, -30.0, 100).newBuilder().also { it.altitude = altitude }.build()
+        val nodes = Mesh().after(ready(node(2, "A", at(200)), node(3, "B", at(250)), node(4, "C", at(null)))).nodes.values
+
+        assertEquals(1, nodes.map { it.fix!!.place }.distinct().size)
+    }
+
+    @Test
+    fun `what belonged to a node goes with it`() {
+        val mesh = Mesh(fixChannels = mapOf(OTHER to 1), courses = mapOf(OTHER to Course(1.0, 5, 100))).after(ready(node(OTHER, "ANN")))
+            .after(RadioSessionEvent.NodeChanged(1, 2, NodeChange.Removed(NodeId(OTHER))))
+
+        assertEquals(Triple(emptySet(), emptySet(), emptySet()), Triple(mesh.nodes.keys, mesh.fixChannels.keys, mesh.courses.keys))
     }
 
     @Test

@@ -11,6 +11,9 @@ object Look {
     /** Woods at night. */
     val Ground = Color(0xFF0E150F)
 
+    /** Of whatever has an [Outline]. Most watches have a screen that is off where it is black. */
+    val Black = Color.Black
+
     /** Fern. Several nodes in one are black, with this around them. */
     val Node = Color(0xFF7DB56B)
 
@@ -37,7 +40,7 @@ object Look {
     private val Sand = Color(0xFFC9AA8C)
 
     /** The same for the buttons and lists of all screens. */
-    val Colors = ColorScheme(
+    val Colours = ColorScheme(
         primary = Node,
         primaryDim = Color(0xFF6C985F),
         primaryContainer = Pine,
@@ -53,14 +56,14 @@ object Look {
         tertiaryContainer = Color(0xFF214854),
         onTertiary = Color(0xFF0C2A33),
         onTertiaryContainer = Color(0xFFD0EAF2),
-        surfaceContainerLow = Color.Black,
-        surfaceContainer = Color.Black,
+        surfaceContainerLow = Black,
+        surfaceContainer = Black,
         surfaceContainerHigh = Color(0xFF16241A),
         onSurface = Text,
         onSurfaceVariant = Color(0xFFCBC3B6),
         outline = Color(0xFF93897B),
         outlineVariant = Color(0xFF544A3E),
-        background = Color.Black, // most watches have a screen that is off where it is black
+        background = Black,
         onBackground = Text,
     )
 }

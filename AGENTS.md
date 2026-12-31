@@ -38,7 +38,8 @@ watch may share its own GPS from the background.
 - A direct message goes out with `sendDirectMessageEncrypted` only, so that a radio without the receiver's key refuses it.
 - Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
   everybody can read it.
-- "Delivered" needs the receiver's own confirmation. "Passed on" is all that a repeated packet proves.
+- "Delivered" needs the receiver's own confirmation. "Passed on" is all that a repeated packet proves. "Sent" needs the radio's own
+  receipt. "Not sent" is only for what surely did not go out: when in doubt it is "Not confirmed".
 
 **Privacy**
 - Never show, log or store a channel's key. Never log names, texts, places, the PIN or the address of the radio.
@@ -72,7 +73,8 @@ needs `sdk.dir`; `map.file` and `radio.host` are optional, see README.md.
 Tests have names that say what must be true. These guard the rules above, so do not weaken them:
 - `RadioTest`: `nothing is sent onto the mesh by itself`, `without a connection a text is not sent, also not later`,
   `a direct message is private, and counts as delivered only when its receiver says so`,
-  `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`
+  `a direct message that its receiver could not read does not look as if it had arrived`, `sent means that the radio said so`,
+  `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`,
   `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
 - `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`
 - `PlacementTest`, `TopoSheetTest`: positions are checked against the official app's formula and against the numbering of web
@@ -116,6 +118,13 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
   probably in the Wi-Fi code of the hardware; whether it happens over Bluetooth is not known.
 - After the node list the SDK asks the radio one more question that can take ten seconds. That is no stall.
 - `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
+- `SendState.Sent` comes as soon as the SDK has written a message. Whether the radio took it says `queue_status` in `fromRadio`.
+- After a repeated packet the SDK is done with a direct message and no longer tells that its receiver refused it. That, too, comes
+  as a `MeshEvent.RoutingReport`.
+- The SDK gives up on a confirmation after 30 seconds by itself. The official app gives it five minutes, and so does `Radio`.
+- `fromRadio` drops the oldest of 256 without a word when a collector is slow. `RadioClient.everything` takes them at once.
+- While the radio tells its nodes it passes on no messages, and firmware 2.8 tells the places of the others only after the list, from
+  the start each time. `Radio.restAfter` therefore waits three times as long as the last list took.
 - `SendState.Acked` also comes when somebody only repeated a direct message. `MeshEvent.RoutingReport` tells who confirmed it.
 - When the radio gives up on a message quickly, the SDK can report `Failed(MaxRetransmit)` without `Sent` before it. It has
   gone out all the same: "Not confirmed", never "Not sent".

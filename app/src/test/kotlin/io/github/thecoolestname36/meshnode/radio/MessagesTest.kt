@@ -13,6 +13,7 @@ import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.NodeId
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -46,15 +47,20 @@ class MessagesTest {
 
     @Test
     fun `messages are there again the next time, with every kind of character`() {
-        val messages = arrayOf(message(1, text = "Two\nlines and a \uD83D\uDC3B"), message(2, Chat.InChannel(3)).copy(isRead = true), message(3, Chat.With(-5), text = ""))
+        val messages = arrayOf(
+            message(1, text = "Two\nlines and a \uD83D\uDC3B"),
+            message(2, Chat.InChannel(3)).copy(isRead = true),
+            message(3, Chat.With(-5), text = ""),
+        )
 
         assertEquals(messages.toList(), keptAndRead(*messages))
     }
 
     @Test
     fun `what was on its way when the app stopped is not claimed to have arrived`() = assertEquals(
-        listOf(Delivery.NotSent, Delivery.Unconfirmed, Delivery.Heard),
-        keptAndRead(message(1, delivery = Delivery.Sending), message(2, delivery = Delivery.Sent), message(3, delivery = Delivery.Heard)).map { it.delivery },
+        listOf(Delivery.Unconfirmed, Delivery.Unconfirmed, Delivery.Heard),
+        keptAndRead(message(1, delivery = Delivery.Sending), message(2, delivery = Delivery.Sent), message(3, delivery = Delivery.Heard))
+            .map { it.delivery },
     )
 
     @Test
@@ -63,6 +69,10 @@ class MessagesTest {
         assertEquals(emptyList(), Messages(file).list.value)
         file.writeText("something else entirely")
         assertEquals(emptyList(), Messages(file).list.value)
+        listOf(Int.MAX_VALUE, -1, 201).forEach { count -> // today's format, and then nonsense
+            file.writeBytes(ByteBuffer.allocate(8).putInt(2).putInt(count).array())
+            assertEquals(emptyList(), Messages(file).list.value)
+        }
     }
 
     @Test
@@ -84,9 +94,32 @@ class MessagesTest {
         assertEquals(Delivery.Unconfirmed, after(Delivery.Unconfirmed))
         assertEquals(Delivery.Heard, after(Delivery.Heard), "somebody was slow")
         assertEquals(Delivery.Heard, after(Delivery.Unconfirmed))
+        assertEquals(Delivery.Refused, after(Delivery.Refused))
+        assertEquals(Delivery.Refused, after(Delivery.Heard))
+        assertEquals(Delivery.Refused, after(Delivery.NotSent))
         assertEquals(Delivery.Delivered, after(Delivery.Delivered))
         assertEquals(Delivery.Delivered, after(Delivery.Heard))
         assertEquals(Delivery.Delivered, after(Delivery.NotSent))
+    }
+
+    @Test
+    fun `a message that is sent again is taken away, also when there was news of it meanwhile`() {
+        val store = Messages(file)
+        store.add(message(1)) // somebody else's, by chance with the same number
+        store.add(message(1, delivery = Delivery.Unconfirmed).copy(from = 6))
+        store.setDelivery(1, Delivery.Heard)
+        store.remove(1)
+
+        assertEquals(listOf(5), store.list.value.map { it.from })
+    }
+
+    @Test
+    fun `a chat can be opened as long as there are messages in it, also when the radio no longer has its channel`() {
+        val messages = listOf(message(1, Chat.With(8)), message(2, Chat.InChannel(5)), message(3, Chat.InChannel(0)), message(4, Chat.With(9)), message(5, Chat.With(8)))
+        val mesh = Mesh(channels = listOf(0, 2).map { MeshChannel(it, "c$it", hasPrivateKey = true, LocationSharing.Off) })
+
+        assertEquals(listOf(Chat.InChannel(0), Chat.InChannel(2), Chat.InChannel(5), Chat.With(8), Chat.With(9)), mesh.chats(messages))
+        assertEquals(listOf(Chat.InChannel(0), Chat.InChannel(5), Chat.With(8), Chat.With(9)), Mesh().chats(messages), "before the radio told its channels")
     }
 
     @Test

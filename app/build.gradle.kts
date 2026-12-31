@@ -33,6 +33,8 @@ android {
         buildConfig = true
         compose = true
     }
+
+    testOptions.unitTests.all { it.maxParallelForks = 3 } // most of the tests wait for something
 }
 
 /** Puts the chosen map into the app as `map.kmz`. */

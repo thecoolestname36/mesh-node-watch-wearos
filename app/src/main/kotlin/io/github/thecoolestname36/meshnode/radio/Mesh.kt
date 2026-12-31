@@ -88,7 +88,7 @@ fun Mesh.after(event: RadioSessionEvent): Mesh = when (event) {
     is RadioSessionEvent.NodeChanged -> when (val change = event.change) {
         is NodeChange.Added -> with(change.node)
         is NodeChange.Updated -> with(change.node)
-        is NodeChange.Removed -> copy(nodes = nodes - change.nodeId.raw)
+        is NodeChange.Removed -> change.nodeId.raw.let { copy(nodes = nodes - it, fixChannels = fixChannels - it, courses = courses - it) }
         else -> this
     }
 
@@ -113,12 +113,13 @@ fun Mesh.heard(packet: MeshPacket): Mesh {
  * How far off an approximate place can be, in metres: half a step of the grid it was rounded to.
  *
  * Firmware keeps the first bits of each coordinate and moves the place to the middle of its square. Only a live packet says
- * how many bits, because radios with firmware 2.7 do not store it. But the middle of a square is easy to tell: after those
+ * how many bits: radios with firmware 2.7 do not store it, and 2.8 says 32, as if the place was exact, where it does not know.
+ * But the middle of a square is easy to tell: after those
  * bits comes a one, and then only zeros, in both coordinates alike. By chance that happens once in 16 million places.
  */
 private fun Position.within(): Double? {
     val zeros = latitude_i?.countTrailingZeroBits()?.takeIf { it == longitude_i?.countTrailingZeroBits() } ?: 0
-    val bits = if (precision_bits != 0) precision_bits else 31 - zeros
+    val bits = if (precision_bits in 1 until PRECISE_BITS) precision_bits else 31 - zeros
     return if (bits in APPROXIMATE_BITS) (1 shl (31 - bits)) * METRES_PER_STEP else null
 }
 
@@ -143,7 +144,8 @@ private fun NodeInfo.toNode(before: Node?): Node {
         viaMqtt = via_mqtt,
         lastHeard = last_heard,
         // A radio without a GPS fix reports 0,0: the last place it knew is still the best answer, and its age shows.
-        fix = position?.let { p -> p.toLatLng()?.let { Fix(it, p.time, p.within()) } } ?: before?.fix,
+        // Without the altitude: nodes on one spot of the map are at the same place, however high.
+        fix = position?.let { p -> p.toLatLng()?.let { Fix(it.copy(altitudeMeters = null), p.time, p.within()) } } ?: before?.fix,
         hasKey = (user?.public_key?.size ?: 0) == PUBLIC_KEY_BYTES,
     )
 }

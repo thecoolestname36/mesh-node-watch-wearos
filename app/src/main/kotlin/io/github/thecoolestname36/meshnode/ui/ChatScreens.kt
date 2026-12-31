@@ -22,7 +22,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,16 +46,15 @@ import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Delivery
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Message
+import io.github.thecoolestname36.meshnode.radio.canRepeat
+import io.github.thecoolestname36.meshnode.radio.chats
 import io.github.thecoolestname36.meshnode.radio.fitMessage
 import io.github.thecoolestname36.meshnode.radio.isOwn
 
-/** The channels and the nodes that wrote to us or we to them, each with the last message. */
+/** All chats, each with the last message. */
 @Composable
 fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
-    // Without a radio the names of the channels are not known, but what was written in them can still be read.
-    val channels = mesh.channels.map { Chat.InChannel(it.index) }
-        .ifEmpty { messages.map { it.chat }.filterIsInstance<Chat.InChannel>().distinct().sortedBy { it.index } }
-    val chats = channels + messages.reversed().map { it.chat }.filterIsInstance<Chat.With>().distinct()
+    val chats = mesh.chats(messages)
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
@@ -100,7 +98,8 @@ fun ChatScreen(
     onRead: () -> Unit,
     /** Told before and after the input of the watch covers the app. */
     onWriting: (Boolean) -> Unit,
-    onSend: (text: String, instead: Message?) -> Unit,
+    /** Given the text, and the message, by its id, that this one takes the place of. */
+    onSend: (text: String, instead: Int?) -> Unit,
 ) {
     val name = mesh.nameOf(chat)
     val channel = (chat as? Chat.InChannel)?.let { mesh.channels.find { channel -> channel.index == it.index } }
@@ -108,8 +107,9 @@ fun ChatScreen(
     val canWrite = channel != null || node?.hasKey == true
     val list = rememberTransformingLazyColumnState(initialAnchorItemIndex = messages.size) // the header is item 0
     val shape = rememberTransformationSpec()
-    var draft by rememberSaveable { mutableStateOf<String?>(null) }
-    var again by remember { mutableStateOf<Message?>(null) } // the message that the draft takes the place of
+    var draft by rememberSaveable { mutableStateOf("") } // stays when it was sent, because the dialog shows it until it is gone
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    var again by rememberSaveable { mutableStateOf<Int?>(null) } // the message, by its id, that the draft takes the place of
 
     LaunchedEffect(messages.lastOrNull()?.id) {
         onRead()
@@ -121,6 +121,7 @@ fun ChatScreen(
         if (!typed.isNullOrEmpty()) {
             again = null
             draft = typed
+            isAsking = true
         }
     }
     ScreenScaffold(
@@ -143,19 +144,20 @@ fun ChatScreen(
                 }
             }
             items(messages) { message ->
-                val canRepeat = message.delivery == Delivery.NotSent || message.delivery == Delivery.Unconfirmed
+                val canTap = message.canRepeat && canWrite
                 Bubble(
                     message,
-                    head = if (message.isOwn) deliveryText(message.delivery) else "${mesh.writerOf(message)}, ${agoText(message.time, now)}",
-                    onClick = if (canRepeat) {
-                        {
-                            again = message
-                            draft = message.text
-                        }
-                    } else {
-                        null
+                    head = when {
+                        !message.isOwn -> "${mesh.writerOf(message)}, ${agoText(message.time, now)}"
+                        canTap -> deliveryText(message.delivery) + ", tap to repeat"
+                        else -> deliveryText(message.delivery)
                     },
                     modifier = Modifier.transformedHeight(this, shape),
+                    onClick = {
+                        again = message.id
+                        draft = message.text
+                        isAsking = true
+                    }.takeIf { canTap },
                 )
             }
             if (node != null && !node.hasKey) {
@@ -173,49 +175,54 @@ fun ChatScreen(
     }
 
     // Everything that is sent passes here, so that nothing goes out that was heard or typed wrong.
-    val fitting = draft?.let(::fitMessage)
+    val fitting = fitMessage(draft)
+    // A message may get through while the question is open whether to repeat it. Then there is nothing left to ask.
+    val hasReason = again == null || messages.any { it.id == again && it.canRepeat }
+    LaunchedEffect(hasReason) { if (!hasReason) isAsking = false }
     AlertDialog(
-        visible = fitting != null && canWrite,
-        onDismissRequest = { draft = null },
+        visible = isAsking && hasReason && canWrite,
+        onDismissRequest = { isAsking = false },
         title = { Text(if (fitting == draft) "Send to $name?" else "Too long. Send this much?") },
         text = {
             Text(
-                if (channel?.hasPrivateKey == false) "$fitting\n\nEverybody can read this channel." else fitting.orEmpty(),
+                if (channel?.hasPrivateKey == false) "$fitting\n\nEverybody can read this channel." else fitting,
                 textAlign = TextAlign.Center,
             )
         },
         confirmButton = {
             AlertDialogDefaults.ConfirmButton(onClick = {
-                fitting?.let { onSend(it, again) }
-                draft = null
+                if (isAsking && hasReason) onSend(fitting, again) // not again while the dialog goes away
+                isAsking = false
             })
         },
     )
 }
 
 @Composable
-private fun Bubble(message: Message, head: String, onClick: (() -> Unit)?, modifier: Modifier) =
-    Box(modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = if (message.isOwn) Alignment.CenterEnd else Alignment.CenterStart) {
-        val colors = MaterialTheme.colorScheme
+private fun Bubble(message: Message, head: String, modifier: Modifier, onClick: (() -> Unit)?) {
+    val side = if (message.isOwn) Alignment.CenterEnd else Alignment.CenterStart
+    Box(modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = side) {
+        val colours = MaterialTheme.colorScheme
         val shape = RoundedCornerShape(16.dp)
-        val canRepeat = onClick != null
-        val isGreen = message.isOwn && !canRepeat // one that did not get through stands out
-        val text = if (isGreen) colors.onPrimary else colors.onSurface
+        val isGreen = message.isOwn && !message.canRepeat // one that did not get through stands out
+        val text = if (isGreen) colours.onPrimary else colours.onSurface
+        val outline = if (message.canRepeat) Look.Outline.copy(brush = SolidColor(Look.Warning)) else Look.Outline
         Column(
             Modifier.fillMaxWidth(0.88f)
-                .background(if (isGreen) colors.primary else Color.Black, shape)
-                .then(if (isGreen) Modifier else Modifier.border(if (canRepeat) Look.Outline.copy(brush = SolidColor(Look.Warning)) else Look.Outline, shape))
+                .background(if (isGreen) colours.primary else Look.Black, shape)
+                .then(if (isGreen) Modifier else Modifier.border(outline, shape))
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
                 head,
-                color = if (canRepeat) Look.Warning else if (isGreen) text else colors.onSurfaceVariant,
+                color = if (message.canRepeat) Look.Warning else if (isGreen) text else colours.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
             )
             Text(message.text, color = text, style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
 
 private fun Mesh.writerOf(message: Message): String =
     if (message.isOwn) "Me" else nodes[message.from]?.shortName ?: "%08x".format(message.from).takeLast(4)
@@ -231,8 +238,9 @@ private fun deliveryText(delivery: Delivery): String = when (delivery) {
     Delivery.Sent -> "Sent"
     Delivery.Heard -> "Passed on"
     Delivery.Delivered -> "Delivered"
-    Delivery.Unconfirmed -> "Not confirmed, tap to repeat"
-    Delivery.NotSent -> "Not sent, tap to repeat"
+    Delivery.Refused -> "Not delivered"
+    Delivery.Unconfirmed -> "Not confirmed"
+    Delivery.NotSent -> "Not sent"
 }
 
 /** The input that belongs to the watch: its keyboard, and speech when the watch offers that. */

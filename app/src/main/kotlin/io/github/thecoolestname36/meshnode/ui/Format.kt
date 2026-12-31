@@ -54,7 +54,7 @@ fun maxAgeText(maxAge: MaxAge): String = when (maxAge) {
 
 /** Which way a node moves, and how fast. */
 fun courseText(course: Course): String =
-    "${compassText(course.degrees)}, ${(course.kilometresPerHour * 1000 / METRES_PER_MILE).roundToInt()} mph"
+    "${compassText(course.degrees)}, ${(course.kilometresPerHour * 1000.0 / METRES_PER_MILE).roundToInt()} mph"
 
 private val COMPASS = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 

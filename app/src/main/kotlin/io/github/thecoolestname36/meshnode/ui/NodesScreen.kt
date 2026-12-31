@@ -45,16 +45,18 @@ fun NodesScreen(
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
-                    Text(if (nodes.isEmpty()) "No nodes" else "Nearest first")
+                    // Without an own place no distance is known.
+                    Text(if (nodes.isEmpty()) "No nodes" else if (mesh.own?.fix != null) "Nearest first" else "Last heard first")
                 }
             }
             item {
                 val off = mesh.channels.count { it.index in hiddenChannels }
+                val offText = if (off == 0) "" else if (off == 1) ", 1 channel off" else ", $off channels off"
                 Button(
                     onClick = onOpenFilter,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
-                    secondaryLabel = { Text(maxAgeText(maxAge) + if (off == 0) "" else if (off == 1) ", 1 channel off" else ", $off channels off") },
+                    secondaryLabel = { Text(maxAgeText(maxAge) + offText) },
                     label = { Text("Show on map") },
                 )
             }

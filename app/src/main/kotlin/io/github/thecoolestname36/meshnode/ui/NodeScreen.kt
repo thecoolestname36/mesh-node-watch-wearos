@@ -64,8 +64,11 @@ private fun Mesh.facts(node: Node, now: Int): List<Pair<String, String>> {
 }
 
 /** The radio measures the signal of the last radio on the way, so it says something about a node only without hops. */
-private fun signalText(node: Node): String =
-    if (node.hopsAway == 0 && !node.viaMqtt) String.format(Locale.US, "%.1f dB SNR", node.snr) else "Not direct"
+private fun signalText(node: Node): String = when {
+    node.hopsAway == null && !node.viaMqtt -> "Not known"
+    node.hopsAway == 0 && !node.viaMqtt -> String.format(Locale.US, "%.1f dB SNR", node.snr)
+    else -> "Not direct"
+}
 
 private fun hopsText(node: Node): String = when {
     node.viaMqtt -> "Over the internet"

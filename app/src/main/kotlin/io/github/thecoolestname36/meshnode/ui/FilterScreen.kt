@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
@@ -53,11 +56,12 @@ fun FilterScreen(
                 )
             }
             items(mesh.channels, key = { it.index }) { channel ->
+                val isOn = channel.index !in hidden
                 SwitchButton(
-                    checked = channel.index !in hidden,
+                    checked = isOn,
                     onCheckedChange = { onShow(channel.index, it) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    transformation = SurfaceTransformation(shape).let { if (isOn) it else Outlined(it) },
                     secondaryLabel = { Text(about(channel)) },
                     label = { Text(channel.name) },
                 )
@@ -73,6 +77,12 @@ fun FilterScreen(
             }
         }
     }
+}
+
+/** Off, a switch is black like the rows of other lists. Unlike those it takes no outline, so it is painted with the shape. */
+private class Outlined(private val inner: SurfaceTransformation) : SurfaceTransformation by inner {
+    override fun createContainerPainter(painter: Painter, shape: Shape, border: BorderStroke?) =
+        inner.createContainerPainter(painter, shape, border ?: Look.Outline)
 }
 
 private fun about(channel: MeshChannel): String {

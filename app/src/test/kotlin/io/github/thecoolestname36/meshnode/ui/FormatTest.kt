@@ -25,7 +25,8 @@ class FormatTest {
     @Test
     fun `ages use the largest unit that fits`() {
         val now = 1_000_000
-        assertEquals(listOf("now", "now", "1m", "59m", "1h", "23h", "1d"), listOf(-30, 59, 60, 3599, 3600, 86_399, 86_400).map { ageText(now - it, now) })
+        val ages = listOf(-30, 59, 60, 3599, 3600, 86_399, 86_400).map { ageText(now - it, now) }
+        assertEquals(listOf("now", "now", "1m", "59m", "1h", "23h", "1d"), ages)
         assertEquals("?", ageText(0, now))
         assertEquals("age unknown", agoText(0, now))
         assertEquals(listOf("just now", "2 min ago", "3 h ago", "4 d ago"), listOf(0, 120, 10_800, 345_600).map { agoText(now - it, now) })

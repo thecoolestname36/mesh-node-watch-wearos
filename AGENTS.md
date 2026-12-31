@@ -18,7 +18,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
 | `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
-| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
+| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
 | `settings/` | `Settings`: the chosen radio and what belongs to it, and how old a position may be, in SharedPreferences |
 | `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for every colour |
 
@@ -145,6 +145,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - Only a live position packet says on which channel it came. Firmware 2.8 replays stored ones after connecting: received over
   LoRa, but without `rx_rssi`.
 - Values that the navigation gets when it is built stay as they were. Screens must read state inside `composable { }`.
+- `MapView.viewport` changes with every step of a drag. Read it while drawing or in a `derivedStateOf` whose result seldom changes; one
+  that others are derived from needs `structuralEqualityPolicy()`, or it passes on equal results too.
 
 **Android**
 - Android cuts the network, but not Bluetooth, of an app that another screen covers. Over TCP the connection drops while writing.

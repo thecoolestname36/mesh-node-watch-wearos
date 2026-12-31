@@ -23,14 +23,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -68,6 +69,7 @@ import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import io.github.thecoolestname36.meshnode.map.MapView
 import io.github.thecoolestname36.meshnode.map.Missing
 import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
@@ -90,7 +92,6 @@ import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.stacks
 import java.io.IOException
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,24 +117,27 @@ fun MapScreen(
     val saving by saved.saving.collectAsStateWithLifecycle()
     val field = (state as? MapState.Ready)?.map
     val own = mesh.own?.fix?.place?.toWorld()
+    val isOwnOnMap = own != null &&
+        (field != null && own in field.placement || sheets.any { it.level == TopoSheet.FINEST && own in it.placement })
 
-    // Null follows the own dot; as long as its place is not known, that is the middle of the built-in map.
-    var chosen by rememberSaveable(stateSaver = WorldPointSaver) { mutableStateOf<WorldPoint?>(null) }
-    val centre = chosen ?: own ?: field?.placement?.middle
-    val isOnField = centre != null && field != null && centre in field.placement
-    val hasMap = isOnField || centre != null && sheets.any { it.level == TopoSheet.FINEST && centre in it.placement }
-    var bestLevel by remember { mutableStateOf<Int?>(null) } // of the sheets, for how near the map is now
+    val view = rememberSaveable(saver = MapView.Saver) { MapView() }
+    view.home = own ?: field?.placement?.middle
+    // The view changes with every step of a drag, but these seldom do, and only then is something built anew.
+    val hasPlace by remember { derivedStateOf { view.centre != null } }
+    val isFollowing by remember { derivedStateOf { view.chosen == null } }
+    val missing by remember(field, sheets) {
+        derivedStateOf {
+            val shown = view.viewport?.takeUnless { field != null && it.centre in field.placement }
+            if (shown == null) Missing.Nothing else sheets.missingAt(shown.centre, shown.bestLevel())
+        }
+    }
     var asked by rememberSaveable { mutableStateOf(false) }
 
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
-            if (centre != null && state != MapState.Loading) {
+            if (hasPlace && state != MapState.Loading) {
                 FieldView(
-                    field, saved, sheets, centre,
-                    follows = chosen == null,
-                    onCentre = { chosen = it },
-                    onBestLevel = { bestLevel = it },
-                    mesh,
+                    field, saved, sheets, view, mesh,
                     stacks = remember(mesh, hiddenChannels, maxAge, now) { mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)) },
                     now, onOpenNode, onOpenPlace,
                 )
@@ -156,11 +160,10 @@ fun MapScreen(
                 )
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val best = bestLevel
-                val missing = if (centre == null || best == null || isOnField) Missing.Nothing else sheets.missingAt(centre, best)
-                if (centre != null && missing != Missing.Nothing && saving != Saving.Busy) {
+                if (missing != Missing.Nothing && saving != Saving.Busy) {
                     // Often a rougher map is there already, and looks blurred from this near.
-                    MapButton(if (missing == Missing.FinerMap) "Download detailed map" else "Download map", { onSaveMap(centre) })
+                    val text = if (missing == Missing.FinerMap) "Download detailed map" else "Download map"
+                    MapButton(text, { view.centre?.let(onSaveMap) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     MapButton("Chat", onOpenChat, badge = unread)
@@ -172,14 +175,14 @@ fun MapScreen(
 
     // Once each time the app is opened, when it knows where it is.
     AlertDialog(
-        visible = own != null && state != MapState.Loading && !hasMap && !asked && chosen == null && saving != Saving.Busy,
+        visible = own != null && state != MapState.Loading && !isOwnOnMap && !asked && isFollowing && saving != Saving.Busy,
         onDismissRequest = { asked = true },
         title = { Text("Download a map of this area?") },
         text = { Text("Up to 5 MB. It then works offline.", textAlign = TextAlign.Center) },
         confirmButton = {
             AlertDialogDefaults.ConfirmButton(onClick = {
                 asked = true
-                centre?.let(onSaveMap)
+                view.centre?.let(onSaveMap)
             })
         },
     )
@@ -205,22 +208,52 @@ private fun MapButton(text: String, onClick: () -> Unit, badge: Int = 0) = Compa
     }
 }
 
-private val WorldPointSaver = listSaver<WorldPoint?, Double>(
-    save = { point -> point?.let { listOf(it.east, it.north) }.orEmpty() },
-    restore = { if (it.isEmpty()) null else WorldPoint(it[0], it[1]) },
-)
-
 /** Dots that would cover each other on the map. */
-private class Group(val dots: List<Dot>) {
+private data class Group(val dots: List<Dot>) {
     val at = WorldPoint(dots.sumOf { it.at.east } / dots.size, dots.sumOf { it.at.north } / dots.size)
     val count = dots.sumOf { it.count }
     val opacity = if (dots.all { it.isIdle }) Look.IDLE_OPACITY else 1f
 }
 
-/** A node on the map, and with it those at the same spot: [count] nodes in all. It is idle when all of them are. */
-private class Dot(stack: Stack, val at: WorldPoint, val isOwn: Boolean, val isIdle: Boolean, val age: String?, val course: Float?) {
+/**
+ * A node on the map, and with it those at the same spot: [count] nodes in all. It is idle when all of them are.
+ *
+ * Only what is drawn is in here, so that news that changes nothing on the map does not draw it again.
+ */
+private data class Dot(
+    val num: Int,
+    val name: String,
+    val count: Int,
+    val at: WorldPoint,
+    val within: Double?,
+    val isOwn: Boolean,
+    val isIdle: Boolean,
+    val age: String?,
+    val course: Float?,
+)
+
+/** What is drawn for the nodes, each kind in the order in which it is drawn. */
+private data class Drawn(val groups: List<Group>, val dots: List<Dot>)
+
+private fun Mesh.dotOf(stack: Stack, now: Int): Dot? {
     val node = stack.top
-    val count = stack.members.size
+    val fix = node.fix ?: return null
+    val isOwn = node === own
+    return Dot(
+        node.num, node.shortName, stack.members.size, fix.place.toWorld(), fix.within, isOwn,
+        isIdle = stack.members.all { member -> member.fix.let { it == null || isIdle(it.time, now) } },
+        // The own place is new every few seconds, so its age only matters when that has stopped.
+        age = ageText(fix.time, now).takeUnless { isOwn && it == "now" },
+        course = courseOf(node)?.degrees?.toFloat(),
+    )
+}
+
+/** @param reach in metres of the flat world */
+private fun List<Dot>.drawn(reach: Double): Drawn {
+    val (ownDot, others) = partition { it.isOwn }
+    val (alone, together) = groupsOf(others, reach, GROUP_LEAST, size = Dot::count) { it.at }.partition { it.size == 1 }
+    // The own dot is never in a group, and is drawn last, so that no other one covers it. Idle ones come first.
+    return Drawn(together.map(::Group), alone.flatten().sortedBy { !it.isIdle } + ownDot)
 }
 
 @Composable
@@ -228,32 +261,23 @@ private fun FieldView(
     field: PlacedPicture?,
     saved: SavedMaps,
     sheets: Set<TopoSheet>,
-    centre: WorldPoint,
-    follows: Boolean,
-    onCentre: (WorldPoint?) -> Unit,
-    onBestLevel: (Int) -> Unit,
+    view: MapView,
     mesh: Mesh,
     stacks: List<Stack>,
     now: Int,
     onOpenNode: (Int) -> Unit,
     onOpenPlace: (Int) -> Unit,
 ) = BoxWithConstraints {
-    val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-    // Pixels for each metre on the ground. It opens at 150 m, or 490 ft, across, or wider where the map is too rough for that.
-    val finest = field?.takeIf { centre in it.placement }?.scale ?: TopoSheet.around(centre, TopoSheet.FINEST).scale
-    // Worked out again only when the own place becomes known: from then on nobody but the user changes it.
-    val opening = rememberSaveable(mesh.own?.fix != null) { minOf(size.minDimension / 150.0, 2 * finest / centre.groundScale) }
-    var zoomed by rememberSaveable { mutableStateOf<Double?>(null) }
-    val zoom = zoomed ?: opening
-    val view = Viewport(centre, zoom * centre.groundScale, size)
-    val zooms = size.minDimension.toDouble().let { across -> across / FARTHEST..across / NEAREST }
-    fun zoomTo(pixelsPerMetre: Double) {
-        zoomed = pixelsPerMetre.coerceIn(zooms)
+    view.size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+    // It opens at 150 m, or 490 ft, across, or wider where the map is too rough for that. Worked out again only when the own
+    // place becomes known: from then on nobody but the user changes it.
+    view.opening = rememberSaveable(mesh.own?.fix != null) {
+        val centre = view.centre!!
+        val finest = field?.takeIf { centre in it.placement }?.scale ?: TopoSheet.around(centre, TopoSheet.FINEST).scale
+        minOf(view.size.minDimension / 150.0, 2 * finest / centre.groundScale)
     }
 
-    val toDraw = view.sheetsToDraw(sheets)
-    val bestLevel = view.bestLevel()
-    LaunchedEffect(bestLevel) { onBestLevel(bestLevel) }
+    val toDraw by remember(sheets) { derivedStateOf { view.viewport?.sheetsToDraw(sheets).orEmpty() } }
     val pictures = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
     LaunchedEffect(toDraw) {
         // Only what is on the screen is kept in memory. The old ones stay until the new ones are there.
@@ -267,27 +291,17 @@ private fun FieldView(
         }
     }
 
-    val own = mesh.own
-    val all = stacks.mapNotNull { stack ->
-        val fix = stack.top.fix ?: return@mapNotNull null
-        val isOwn = stack.top === own
-        // The own place is new every few seconds, so its age only matters when that has stopped.
-        val age = ageText(fix.time, now).takeUnless { isOwn && it == "now" }
-        val isIdle = stack.members.all { node -> node.fix.let { it == null || isIdle(it.time, now) } }
-        Dot(stack, fix.place.toWorld(), isOwn, isIdle, age, mesh.courseOf(stack.top)?.degrees?.toFloat())
-    }
+    val dots by rememberUpdatedState(remember(stacks, mesh, now) { stacks.mapNotNull { mesh.dotOf(it, now) } })
+    val groupReach = with(LocalDensity.current) { GROUP_REACH.toPx() }
     // On a field everybody keeps the own name, however close. Seen from further away, names would only cover each other.
-    val reach = if (size.minDimension / zoom < FIELD) 0.0 else with(LocalDensity.current) { GROUP_REACH.toPx() } / view.scale
-    val (ownDot, others) = all.partition { it.isOwn }
-    val (alone, together) = groupsOf(others, reach, GROUP_LEAST, size = Dot::count) { it.at }.partition { it.size == 1 }
-    val groups = together.map(::Group)
-    // The own dot is never in a group, and is drawn last, so that no other one covers it. Idle ones come first.
-    val dots = alone.flatten().sortedBy { !it.isIdle } + ownDot
-
-    val latestView by rememberUpdatedState(view)
-    val latestDots by rememberUpdatedState(dots)
-    val latestGroups by rememberUpdatedState(groups)
-    val latestFollows by rememberUpdatedState(follows)
+    // It stays the same while the map is dragged, and only when it changes are the groups worked out again.
+    val reach by remember {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val scale = view.viewport?.scale
+            if (scale == null || view.size.minDimension / view.zoom < FIELD) 0f else (groupReach / scale).toFloat()
+        }
+    }
+    val drawn by remember { derivedStateOf { dots.drawn(reach.toDouble()) } }
     val text = rememberTextMeasurer(cacheSize = 256) // two for each dot, or it forgets each of them before its next turn
     val window = LocalView.current
 
@@ -295,12 +309,11 @@ private fun FieldView(
         Modifier
             .fillMaxSize()
             .semantics {
-                val nodes = dots.sumOf { it.count } + groups.sumOf { it.count }
-                contentDescription = "Map with $nodes nodes in ${groups.size} groups"
+                val nodes = drawn.dots.sumOf { it.count } + drawn.groups.sumOf { it.count }
+                contentDescription = "Map with $nodes nodes in ${drawn.groups.size} groups"
             }
             .onRotaryScrollEvent {
-                // Clockwise, which moves a list down, makes the map larger.
-                zoomTo(latestView.scale * exp(it.verticalScrollPixels / ZOOM_PIXELS) / latestView.centre.groundScale)
+                view.turn(it.verticalScrollPixels)
                 true
             }
             .requestFocusOnHierarchyActive()
@@ -313,47 +326,43 @@ private fun FieldView(
                     window.parent?.requestDisallowInterceptTouchEvent(true)
                 }
             }
-            .pointerInput(Unit) {
-                detectMoves { from, to, times, fingers ->
-                    val ground = latestView.centre.groundScale
-                    val now = latestView.moved(from, to, times.toDouble(), zooms.start * ground..zooms.endInclusive * ground)
-                    zoomTo(now.scale / now.centre.groundScale)
-                    // Two fingers only zoom while the map follows the own dot, so that it goes on doing that.
-                    if (fingers == 1 || !latestFollows) onCentre(now.centre)
-                }
-            }
+            .pointerInput(Unit) { detectMoves(view::move) }
             .pointerInput(Unit) {
                 detectTapGestures { tap ->
-                    fun away(at: WorldPoint) = (latestView.toScreen(at) - tap).getDistance()
-                    val dot = latestDots.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
-                    val group = latestGroups.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
+                    val shown = view.viewport ?: return@detectTapGestures
+                    fun away(at: WorldPoint) = (shown.toScreen(at) - tap).getDistance()
+                    val dot = drawn.dots.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
+                    val group = drawn.groups.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
                     when {
                         group != null && (dot == null || away(group.at) <= away(dot.at)) -> {
                             // Near enough that the group fills most of the screen, and falls apart.
                             val spread = group.dots.maxOf { hypot(it.at.east - group.at.east, it.at.north - group.at.north) }
                             val fits = size.width * 0.35 / spread
-                            zoomTo(maxOf(fits, latestView.scale * 1.5) / group.at.groundScale)
-                            onCentre(group.at)
+                            view.zoomTo(maxOf(fits, shown.scale * 1.5) / group.at.groundScale)
+                            view.chosen = group.at
                         }
 
-                        dot != null -> if (dot.count > 1) onOpenPlace(dot.node.num) else onOpenNode(dot.node.num)
-                        else -> onCentre(null)
+                        dot != null -> if (dot.count > 1) onOpenPlace(dot.num) else onOpenNode(dot.num)
+                        else -> view.chosen = null
                     }
                 }
             },
     ) {
-        toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, view) } }
-        if (field != null) drawPicture(field, view) // the field's own map is the best there is
-        dots.forEach { drawWithin(it, if (it.isOwn) Look.Own else Look.Node, view) }
+        // Everything that changes with a drag is read here, so that a drag draws again, and builds nothing anew.
+        val shown = view.viewport ?: return@Canvas
+        val (groups, dots) = drawn
+        toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, shown) } }
+        if (field != null) drawPicture(field, shown) // the field's own map is the best there is
+        dots.forEach { drawWithin(it, if (it.isOwn) Look.Own else Look.Node, shown) }
         // The names first, so that none covers a dot or a group.
         dots.forEach { dot ->
-            val at = view.toScreen(dot.at)
+            val at = shown.toScreen(dot.at)
             // To the right of its dot, so a dot beyond the left edge can still show a part of its name.
             val isNear = at.x in -NAME_REACH.toPx()..size.width && at.y in -NAME_HEIGHT.toPx()..size.height + NAME_HEIGHT.toPx()
             if (isNear) drawName(dot, at, text)
         }
-        groups.forEach { drawGroup(it, view.toScreen(it.at), text) }
-        dots.forEach { drawDot(it, view.toScreen(it.at)) }
+        groups.forEach { drawGroup(it, shown.toScreen(it.at), text) }
+        dots.forEach { drawDot(it, shown.toScreen(it.at)) }
     }
 }
 
@@ -413,7 +422,7 @@ private fun DrawScope.drawPicture(map: PlacedPicture, view: Viewport) {
 
 /** The circle that a node is somewhere in, when it shares only an approximate place. */
 private fun DrawScope.drawWithin(dot: Dot, colour: Color, view: Viewport) {
-    val within = dot.node.fix?.within ?: return
+    val within = dot.within ?: return
     val radius = (within / dot.at.groundScale * view.scale).toFloat()
     val at = view.toScreen(dot.at)
     drawCircle(colour, radius, at, 0.12f * dot.opacity)
@@ -457,7 +466,7 @@ private fun DrawScope.drawDot(dot: Dot, at: Offset) {
 
 /** The short name, how many there are at this spot when it is not one alone, and under it a clock and the age of the position. */
 private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
-    val name = text.measure(dot.node.shortName, NAME_STYLE, maxLines = 1)
+    val name = text.measure(dot.name, NAME_STYLE, maxLines = 1)
     val age = dot.age?.let { text.measure(it, AGE_STYLE, maxLines = 1) }
     val margin = 4.dp.toPx()
     val clock = 4.dp.toPx() // its radius
@@ -512,10 +521,3 @@ private val NAME_HEIGHT = 40.dp
 
 /** A finger covers a dot, so a tap this near to one is meant for it. */
 private val TOUCH_RADIUS = 24.dp
-
-/** How far the bezel turns to make the map about 2.7 times as large. */
-private const val ZOOM_PIXELS = 500f
-
-/** How many metres of the ground the screen can show from side to side: 66 ft to 62 miles. */
-private const val NEAREST = 20
-private const val FARTHEST = 100_000

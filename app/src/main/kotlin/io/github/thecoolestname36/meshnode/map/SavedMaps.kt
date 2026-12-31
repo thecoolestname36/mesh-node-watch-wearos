@@ -25,6 +25,7 @@ class SavedMaps(
 
     private val saved = MutableStateFlow(folder.list().orEmpty().mapNotNull(TopoSheet::fromFileName).toSet())
     private val state = MutableStateFlow(Saving.No)
+    private var failures = 0
 
     val sheets: StateFlow<Set<TopoSheet>> = saved.asStateFlow()
     val saving: StateFlow<Saving> = state.asStateFlow()
@@ -41,8 +42,9 @@ class SavedMaps(
             state.value = Saving.No
         } catch (_: IOException) {
             state.value = Saving.Failed
+            val failure = ++failures
             delay(8.seconds) // long enough to be read
-            state.compareAndSet(Saving.Failed, Saving.No)
+            if (failure == failures) state.compareAndSet(Saving.Failed, Saving.No) // not a later one
         }
     }
 

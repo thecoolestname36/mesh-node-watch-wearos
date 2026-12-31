@@ -18,7 +18,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
 | `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show), `Bluetooth`, `Pairing`, `AndroidBond` |
-| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (nodes that would cover each other) |
+| `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (nodes that would cover each other) |
 | `settings/` | `Settings`: the chosen radio and what belongs to it, and how old a position may be, in SharedPreferences |
 | `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for every colour |
 
@@ -130,7 +130,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
   gone out all the same: "Not confirmed", never "Not sent".
 - A radio knows the name of a node only after it heard that node tell it, which is rarer than a position: on a busy mesh more
   than half of the nodes on the map had none. They show the end of their number. Asking for a name would send onto the mesh.
-- Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none.
+- Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none. One without a time shows "?"
+  as its age, and stays on the map as long as its node is heard: a fixed node without a clock never tells a time.
 - Most places on a public channel are rounded to a grid. Firmware 2.7 does not store how coarsely, so `Position.within` tells it
   from the pattern of the coordinates: checked against 111 real places, 99 of them rounded and none unclear.
 - Only a live position packet carries a direction (`ground_track`); the radio does not keep it. It is in 0.00001 degree, not in
@@ -150,8 +151,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - Ask the USGS server in that projection. For an area in degrees it draws a taller one without saying so. It reports its own
   errors as text with status 200.
 - The tiles of openstreetmap.org may not be stored for offline use.
-- The button to download shows only where a finer sheet would show more (`Viewport.lacksSheet`): from far away the roughest
-  one is all there is to see.
+- The button to download shows only where a sheet is missing that would be drawn (`missingAt`): from far away the roughest one is all
+  there is to see, and a finer one alone is no map of it.
 
 ## Style
 

@@ -2,10 +2,17 @@
 package io.github.thecoolestname36.meshnode.map
 
 import androidx.compose.ui.geometry.Size
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.LatLng
 import kotlin.math.PI
 import kotlin.math.asinh
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.tan
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,8 +41,10 @@ class TopoSheetTest {
     }
 
     @Test
-    fun `sheets are about 2, 17 and 137 miles wide here`() =
-        assertEquals(listOf(2, 17, 137), listOf(fine, rough, roughest).map { (it.placement.width * summit.toWorld().groundScale / 1609.344 + 0.5).toInt() })
+    fun `sheets are about 2, 17 and 137 miles wide here`() {
+        val miles = listOf(fine, rough, roughest).map { it.placement.width * summit.toWorld().groundScale / 1609.344 }
+        assertEquals(listOf(2, 17, 137), miles.map { it.roundToInt() })
+    }
 
     @Test
     fun `places close together get the same sheet, with both well inside`() {
@@ -78,16 +87,64 @@ class TopoSheetTest {
     }
 
     @Test
-    fun `a map is missing only where a finer one would show more`() {
-        fun lacks(metresAcross: Double, vararg saved: TopoSheet) = summit.toWorld().let {
-            Viewport(it, 480 / metresAcross * it.groundScale, Size(480f, 480f)).lacksSheet(saved.toList())
+    fun `a gap between two fine sheets shows the rougher one`() {
+        val step = TopoSheet.PIXELS / 4 // sheets start at every quarter of their size, so this is the smallest gap
+        val east = TopoSheet(16, fine.west + TopoSheet.PIXELS + step, fine.south)
+        val gap = WorldPoint((fine.west + TopoSheet.PIXELS + step / 2) / fine.scale, fine.placement.middle.north)
+        listOf(0.2, 0.3, 0.5, 1.0).forEach { zoom ->
+            listOf(-200, -120, 0, 120, 200).forEach { x ->
+                val view = Viewport(WorldPoint(gap.east + x / (zoom * fine.scale), gap.north), zoom * fine.scale, Size(480f, 480f))
+                assertTrue(rough in view.sheetsToDraw(listOf(fine, east, rough)), "at zoom $zoom, with the gap $x pixels from the middle")
+            }
         }
-        assertTrue(!lacks(60_000.0, roughest), "from far away the rough one is all there is to see")
-        assertTrue(lacks(12_000.0, roughest))
-        assertTrue(!lacks(12_000.0, roughest, rough))
-        assertTrue(lacks(400.0, roughest, rough))
-        assertTrue(!lacks(400.0, fine))
-        assertTrue(lacks(60_000.0))
+    }
+
+    @Test
+    fun `a map is missing only where a finer one would show more`() {
+        fun missing(metresAcross: Double, vararg saved: TopoSheet) = summit.toWorld().let {
+            saved.toList().missingAt(it, Viewport(it, 480 / metresAcross * it.groundScale, Size(480f, 480f)).bestLevel())
+        }
+        assertEquals(Missing.Nothing, missing(60_000.0, roughest), "from far away the rough one is all there is to see")
+        assertEquals(Missing.FinerMap, missing(12_000.0, roughest))
+        assertEquals(Missing.Nothing, missing(12_000.0, roughest, rough))
+        assertEquals(Missing.FinerMap, missing(400.0, roughest, rough))
+        assertEquals(Missing.Nothing, missing(400.0, fine))
+        assertEquals(Missing.Map, missing(60_000.0))
+    }
+
+    @Test
+    fun `where a download stopped after the finest sheet, the rougher ones are still missing from further away`() {
+        assertEquals(emptyList(), drawn(12_000.0, fine), "the fine sheet is too small to be read")
+        val view = summit.toWorld().let { Viewport(it, 480 / 12_000.0 * it.groundScale, Size(480f, 480f)) }
+        assertEquals(Missing.Map, listOf(fine).missingAt(view.centre, view.bestLevel()))
+    }
+
+    @Test
+    fun `the sheet that is asked for holds the place, in the numbers of web maps`() {
+        // Fixed numbers, not our own formulas: the summit in EPSG:3857, and the width of that world in metres.
+        val east = -8_238_399.3
+        val north = 5_058_560.0
+        val world = 40_075_016.685578488
+        val box = fine.address.substringAfter("bbox=").substringBefore('&').split(',').map(String::toDouble)
+
+        assertEquals(east, summit.toWorld().east, 0.5)
+        assertEquals(north, summit.toWorld().north, 0.5)
+        assertTrue(east in box[0]..box[2] && north in box[1]..box[3], "the summit is on the sheet")
+        assertEquals(TopoSheet.PIXELS * world / 256 / 65_536, box[2] - box[0], 1e-3)
+    }
+
+    @Test
+    fun `reading sheets that are no longer wanted does not take away those that are`() = runBlocking {
+        val pictures = mutableMapOf(fine to "fine")
+        val zoomedOut = launch { pictures.follow(listOf(rough)) { withContext(Dispatchers.IO) { Thread.sleep(200).let { "rough" } } } }
+        delay(50)
+        zoomedOut.cancel()
+        val back = launch { pictures.follow(listOf(fine)) { error("it is there already") } }
+        joinAll(zoomedOut, back)
+        assertEquals(mapOf(fine to "fine"), pictures.toMap())
+
+        pictures.follow(listOf(rough, roughest)) { sheet -> "rough".takeIf { sheet == rough } } // the other one cannot be read
+        assertEquals(mapOf(rough to "rough"), pictures.toMap())
     }
 
     @Test

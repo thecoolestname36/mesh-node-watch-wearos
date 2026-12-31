@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.floor
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * One square picture of "USGS Topo", the topographic map of the United States from The National Map of the U.S. Geological
@@ -71,10 +73,9 @@ data class TopoSheet(val level: Int, val west: Int, val south: Int) {
  * is still empty.
  */
 fun Viewport.sheetsToDraw(saved: Collection<TopoSheet>): List<TopoSheet> {
-    val right = size.width
-    val bottom = size.height
-    val points = listOf(Offset(0f, 0f), Offset(right, 0f), Offset(0f, bottom), Offset(right, bottom), Offset(right / 2, bottom / 2))
-        .map(::toWorld)
+    // Between two sheets there is no gap, or one of at least a quarter of a sheet, which is wider than the steps of this grid.
+    val steps = 0..GRID
+    val points = steps.flatMap { x -> steps.map { y -> toWorld(Offset(size.width * x / GRID, size.height * y / GRID)) } }
     val chosen = mutableListOf<TopoSheet>()
     for ((_, sheets) in saved.groupBy { it.level }.toSortedMap(reverseOrder())) {
         if (points.all { point -> chosen.any { point in it.placement } }) break
@@ -83,10 +84,23 @@ fun Viewport.sheetsToDraw(saved: Collection<TopoSheet>): List<TopoSheet> {
     return chosen.reversed()
 }
 
-/** Whether a sheet that is not among [saved] would show the middle of this view better. From far away a rough one is enough. */
-fun Viewport.lacksSheet(saved: Collection<TopoSheet>): Boolean {
-    val best = TopoSheet.LEVELS.firstOrNull { scale / TopoSheet.around(centre, it).scale >= SMALLEST } ?: TopoSheet.LEVELS.last()
-    return saved.none { it.level >= best && centre in it.placement }
+/** The level of the sheets that show this view best. From far away a rough one is enough, and a finer one is not drawn. */
+fun Viewport.bestLevel(): Int =
+    TopoSheet.LEVELS.firstOrNull { scale / TopoSheet.around(centre, it).scale >= SMALLEST } ?: TopoSheet.LEVELS.last()
+
+/** What a map of [place] would bring to a view that is shown best by sheets of level [best]. */
+enum class Missing { Nothing, FinerMap, Map }
+
+fun Collection<TopoSheet>.missingAt(place: WorldPoint, best: Int): Missing {
+    val levels = filter { place in it.placement }.map { it.level }
+    return if (best in levels) Missing.Nothing else if (levels.any { it < best }) Missing.FinerMap else Missing.Map
+}
+
+/** Brings what this holds in line with [wanted]: reads what is missing, and only then lets go of what is no longer needed. */
+suspend fun <T : Any> MutableMap<TopoSheet, T>.follow(wanted: List<TopoSheet>, read: suspend (TopoSheet) -> T?) {
+    (wanted - keys).forEach { sheet -> read(sheet)?.let { this[sheet] = it } }
+    currentCoroutineContext().ensureActive() // or a call that was given up would take away what the next one needs
+    keys.retainAll(wanted.toSet())
 }
 
 private fun Viewport.isOnScreen(sheet: Placement): Boolean {
@@ -97,3 +111,6 @@ private fun Viewport.isOnScreen(sheet: Placement): Boolean {
 
 /** Pixels of the screen for each pixel of a sheet, below which a rougher sheet is easier to read. */
 private const val SMALLEST = 0.2
+
+/** Steps from side to side of the screen in which to look for ground that no sheet covers. */
+private const val GRID = 6

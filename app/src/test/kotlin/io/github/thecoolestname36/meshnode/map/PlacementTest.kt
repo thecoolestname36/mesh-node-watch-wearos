@@ -2,7 +2,10 @@
 package io.github.thecoolestname36.meshnode.map
 
 import org.meshtastic.sdk.LatLng
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -69,6 +72,21 @@ class PlacementTest {
     }
 
     @Test
+    fun `the picture is turned on the screen the way the official Android app turns it`() {
+        // What MapScreen does with the top left pixel: from the middle, turned by clockwiseDegrees, y down.
+        val turn = placement.clockwiseDegrees * PI / 180
+        val x = -placement.width / 2
+        val y = -placement.height / 2
+        val drawn = WorldPoint(
+            placement.middle.east + x * cos(turn) - y * sin(turn),
+            placement.middle.north - (x * sin(turn) + y * cos(turn)),
+        )
+        val official = overlay.corners().topLeft.let { LatLng(it.latitude, it.longitude).toWorld() }
+        assertEquals(official.east, drawn.east, 0.05)
+        assertEquals(official.north, drawn.north, 0.05)
+    }
+
+    @Test
     fun `without rotation, north is up in the picture`() {
         val upright = overlay.copy(rotationDegrees = 0.0).placement()
         val north = upright.toPicture(ground(east = 0.0, north = 10.0), WIDTH, HEIGHT)
@@ -87,7 +105,8 @@ class PlacementTest {
     @Test
     fun `the picture ends at its turned edges`() {
         // About 111 m east to west and 222 m north to south, turned a quarter.
-        val placement = KmlGroundOverlay(null, "a.png", north = 0.001, south = -0.001, east = 0.0005, west = -0.0005, rotationDegrees = 90.0).placement()
+        val box = KmlGroundOverlay(null, "a.png", north = 0.001, south = -0.001, east = 0.0005, west = -0.0005, rotationDegrees = 90.0)
+        val placement = box.placement()
 
         assertTrue(WorldPoint(100.0, 0.0) in placement)
         assertFalse(WorldPoint(0.0, 100.0) in placement)

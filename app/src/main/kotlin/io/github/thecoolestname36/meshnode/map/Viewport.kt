@@ -17,10 +17,10 @@ data class Viewport(val centre: WorldPoint, val scale: Double, val size: Size) {
         north = centre.north - (at.y - size.height / 2) / scale,
     )
 
-    /** The view after the place under [from] was moved to [to], with the map drawn [times] as large. */
-    fun moved(from: Offset, to: Offset, times: Double = 1.0): Viewport {
+    /** The view after the place under [from] was moved to [to], with the map drawn [times] as large, as far as [limits] allow. */
+    fun moved(from: Offset, to: Offset, times: Double = 1.0, limits: ClosedRange<Double> = 0.0..Double.MAX_VALUE): Viewport {
         val held = toWorld(from)
-        val larger = copy(scale = scale * times)
+        val larger = copy(scale = (scale * times).coerceIn(limits))
         val under = larger.toWorld(to)
         return larger.copy(centre = WorldPoint(centre.east + held.east - under.east, centre.north + held.north - under.north))
     }

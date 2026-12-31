@@ -35,4 +35,12 @@ class ViewportTest {
         assertEquals(5.0, after.scale)
         assertEquals(before + Offset(8f, 4f), after.toScreen(place))
     }
+
+    @Test
+    fun `at the end of the zoom, spreading two fingers further leaves the map where it is`() {
+        val finger = Offset(360f, 240f)
+
+        assertEquals(view, view.moved(finger, finger, times = 1.5, limits = 0.5..2.0))
+        assertEquals(view.toWorld(finger), view.moved(finger, finger, times = 0.1, limits = 0.5..2.0).toWorld(finger))
+    }
 }

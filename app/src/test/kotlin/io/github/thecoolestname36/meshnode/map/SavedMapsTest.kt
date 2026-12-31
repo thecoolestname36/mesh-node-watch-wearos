@@ -3,6 +3,7 @@ package io.github.thecoolestname36.meshnode.map
 
 import io.github.thecoolestname36.meshnode.map.SavedMaps.Saving
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -67,6 +68,21 @@ class SavedMapsTest {
             maps.save(summit)
             assertEquals(3, maps.sheets.value.size)
             first.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `a second failure is told as long as the first`() = runBlocking {
+        val maps = maps { throw IOException("no network") }
+        withTimeout(20_000) {
+            val first = launch { maps.save(summit) }
+            maps.saving.first { it == Saving.Failed }
+            delay(5_000)
+            val second = launch { maps.save(summit) }
+            first.join() // 8 seconds after the first failure, 3 after the second
+            assertEquals(Saving.Failed, maps.saving.value)
+            second.join()
+            assertEquals(Saving.No, maps.saving.value)
         }
     }
 

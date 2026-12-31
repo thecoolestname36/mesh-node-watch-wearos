@@ -116,7 +116,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 | It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. A radio that was reset has forgotten your watch: remove it in the watch's own Bluetooth settings, open Mesh Node again, and type the PIN. |
 | Your own dot is missing | The radio has no GPS signal yet, or no GPS. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
-| Somebody is missing from the map | Their last position may be older than the map shows: "Nodes", "Show on map", "Positions from". Or their channel is switched off there. |
+| Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Nodes", "Show on map", "Positions from". Or their channel is switched off there. |
 | The map is blurred | You are looking at a rougher map from close up. Press "Download detailed map". |
 | "Download failed" | The watch has no internet at the moment. |
 

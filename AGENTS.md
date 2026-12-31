@@ -133,7 +133,7 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - A radio knows the name of a node only after it heard that node tell it, which is rarer than a position: on a busy mesh more
   than half of the nodes on the map had none. They show the end of their number. Asking for a name would send onto the mesh.
 - Take the age of a position from its own `time`, not from `last_heard`. A position at 0,0 is none. One without a time shows "?"
-  as its age, and stays on the map as long as its node is heard: a fixed node without a clock never tells a time.
+  as its age, and is on the map only under "Any time", as the maintainer chose: a fixed node without a clock never tells a time.
 - Most places on a public channel are rounded to a grid. Firmware 2.7 does not store how coarsely, so `Position.within` tells it
   from the pattern of the coordinates: checked against 111 real places, 99 of them rounded and none unclear.
 - Only a live position packet carries a direction (`ground_track`); the radio does not keep it. It is in 0.00001 degree, not in

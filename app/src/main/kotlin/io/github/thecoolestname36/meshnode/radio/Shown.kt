@@ -24,10 +24,12 @@ enum class MaxAge(val seconds: Int) {
     Any(Int.MAX_VALUE),
 }
 
-/** Those of [shown] that have a position, and one that is not older than [maxAge]. The node list shows the others too. */
+/**
+ * Those of [shown] that have a position, and one that is not older than [maxAge]. When it is not known how old a position is,
+ * it shows only when any age will do. The node list shows the others too.
+ */
 fun Mesh.onMap(hidden: Set<Int>, maxAge: MaxAge, now: Int): List<Node> = shown(hidden).filter { node ->
-    val time = node.fix?.let { if (it.time != 0) it.time else node.lastHeard }
-    time != null && now - time <= maxAge.seconds
+    node.fix != null && (maxAge == MaxAge.Any || node.fix.time != 0 && now - node.fix.time <= maxAge.seconds)
 }
 
 /** Nearest first; nodes without a distance come last, the one heard most recently first. */

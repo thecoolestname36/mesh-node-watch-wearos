@@ -25,6 +25,7 @@ import io.github.thecoolestname36.meshnode.radio.distanceTo
 import io.github.thecoolestname36.meshnode.radio.nearestFirst
 import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.shown
+import io.github.thecoolestname36.meshnode.radio.stacks
 
 /** The nodes that the map can show, nearest first, and the way to what the map shows and to another radio. */
 @Composable
@@ -79,13 +80,13 @@ fun NodesScreen(
     }
 }
 
-/** The nodes that share the place of node [num], so that the map cannot show them apart. */
+/** The nodes at the spot of node [num], which the map cannot show apart. The own one can be among them. */
 @Composable
 fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, now: Int, onOpenNode: (Int) -> Unit) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec()
-    val place = mesh.nodes[num]?.fix?.place
-    val nodes = mesh.onMap(hiddenChannels, maxAge, now).filter { it.fix?.place == place }.sortedByDescending { it.fix?.time }
+    val spot = mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)).find { stack -> stack.members.any { it.num == num } }
+    val nodes = spot?.members.orEmpty().sortedByDescending { it.fix?.time }
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
@@ -112,5 +113,6 @@ private fun TransformingLazyColumnItemScope.NodeButton(mesh: Mesh, node: Node, n
 /** How far a node is and how old that is, as far as it is known. */
 private fun Mesh.placeText(node: Node, now: Int): String {
     val fix = node.fix ?: return "${node.shortName}, no position"
-    return listOfNotNull(node.shortName, distanceTo(node)?.let(::distanceText), agoText(fix.time, now)).joinToString()
+    val distance = if (node.num == ownNum) null else distanceTo(node)
+    return listOfNotNull(node.shortName, distance?.let(::distanceText), agoText(fix.time, now)).joinToString()
 }

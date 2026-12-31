@@ -43,6 +43,37 @@ class ShownTest {
         assertEquals(listOf(0, 1, 2, 3, 4), onMap(MaxAge.Any))
     }
 
+    /** Nodes so many metres east of the own one, which has number 5. */
+    private fun stacks(vararg east: Pair<Int, Double>, favourite: Int? = null): List<Pair<Int, List<Int>>> {
+        val nodes = (listOf(5 to 0.0) + east).map { (num, metres) ->
+            node(num, 45.0).copy(fix = Fix(LatLng(45.0, -30.0 + metres / 78_715), 1), isFavourite = num == favourite)
+        }
+        val mesh = Mesh(ownNum = 5, nodes = nodes.associateBy { it.num })
+        return mesh.stacks(mesh.onMap(emptySet(), MaxAge.Any, now = 1)).map { it.top.num to it.members.map(Node::num).sorted() }
+    }
+
+    @Test
+    fun `nodes within five metres share a dot, and further apart each has its own`() {
+        assertEquals(listOf(5 to listOf(2, 5)), stacks(2 to 4.9))
+        assertEquals(listOf(5 to listOf(5), 2 to listOf(2)), stacks(2 to 5.2))
+        val row = stacks(1 to 10.0, 2 to 14.0, 3 to 18.0)
+        assertEquals(listOf(5 to listOf(5), 1 to listOf(1, 2), 3 to listOf(3)), row, "measured from the first")
+    }
+
+    @Test
+    fun `on top is the own node, then a favourite, then the lowest number, as in the official app`() {
+        assertEquals(listOf(5 to listOf(1, 5, 7)), stacks(1 to 1.0, 7 to 1.0, favourite = 7))
+        assertEquals(listOf(5 to listOf(5), 7 to listOf(1, 2, 7)), stacks(1 to 20.0, 2 to 20.0, 7 to 20.0, favourite = 7))
+        assertEquals(listOf(5 to listOf(5), 1 to listOf(1, 2)), stacks(2 to 20.0, 1 to 20.0))
+    }
+
+    @Test
+    fun `without an own place the others still stack, and nodes without a place are left out`() {
+        val nodes = listOf(node(5, null), node(1, 45.0), node(2, 45.0), node(3, null))
+        val stacks = Mesh(ownNum = 5, nodes = nodes.associateBy { it.num }).stacks(nodes.drop(1))
+        assertEquals(listOf(listOf(1, 2)), stacks.map { it.members.map(Node::num) })
+    }
+
     @Test
     fun `the nearest comes first, and nodes without a place come last`() =
         assertEquals(listOf(3, 2, 5, 4), mesh.nearestFirst(mesh.shown(emptySet())).map { it.num })

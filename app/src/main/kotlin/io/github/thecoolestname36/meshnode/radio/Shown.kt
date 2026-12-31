@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import io.github.thecoolestname36.meshnode.map.WorldPoint
+import io.github.thecoolestname36.meshnode.map.toWorld
 import org.meshtastic.sdk.PositionUtils
+import kotlin.math.hypot
 
 /**
  * The other nodes that the map and the node list show when the channels in [hidden] are switched off.
@@ -32,6 +35,27 @@ fun Mesh.onMap(hidden: Set<Int>, maxAge: MaxAge, now: Int): List<Node> = shown(h
     node.fix != null && (maxAge == MaxAge.Any || node.fix.time != 0 && now - node.fix.time <= maxAge.seconds)
 }
 
+/**
+ * Nodes at one spot, which share a dot because no zoom tells them apart: a square of the grid that places are rounded to, or
+ * people who stand together. [top] is the one to draw.
+ */
+class Stack(val top: Node, val members: List<Node>)
+
+/**
+ * Puts together those of [nodes] and the own node that are at one spot: within five metres of the first of them. The rule, and
+ * who is on top, are those of the official app: the own node, then a favourite, then the lowest number, which stays the same.
+ */
+fun Mesh.stacks(nodes: List<Node>): List<Stack> {
+    val spots = mutableListOf<Pair<WorldPoint, MutableList<Node>>>()
+    (listOfNotNull(own) + nodes.sortedBy { it.num }).forEach { node ->
+        val place = node.fix?.place?.toWorld() ?: return@forEach
+        val reach = SPOT / place.groundScale
+        val spot = spots.find { (first) -> hypot(first.east - place.east, first.north - place.north) < reach }
+        if (spot != null) spot.second += node else spots += place to mutableListOf(node)
+    }
+    return spots.map { (_, members) -> Stack(members.minWith(compareBy({ it.num != ownNum }, { !it.isFavourite }, { it.num })), members) }
+}
+
 /** Nearest first; nodes without a distance come last, the one heard most recently first. */
 fun Mesh.nearestFirst(nodes: List<Node>): List<Node> =
     nodes.sortedWith(compareBy<Node, Double?>(nullsLast()) { distanceTo(it) }.thenByDescending { it.lastHeard })
@@ -47,3 +71,6 @@ private fun Mesh.between(node: Node, measure: (Fix, Fix) -> Double): Double? {
     val to = node.fix ?: return null
     return measure(from, to)
 }
+
+/** In metres on the ground. The nearest zoom of the map shows 20 from side to side, so whoever is further away can be told apart. */
+private const val SPOT = 5.0

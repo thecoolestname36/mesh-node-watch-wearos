@@ -5,8 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class GroupsTest {
-    private fun groups(vararg east: Double, reach: Double = 10.0) =
-        groupsOf(east.withIndex().toList(), reach, least = 4) { WorldPoint(it.value, 0.0) }.map { group -> group.map { it.index } }
+    private fun groups(vararg east: Double, reach: Double = 10.0, sizes: List<Int> = east.map { 1 }) =
+        groupsOf(east.withIndex().toList(), reach, least = 4, size = { sizes[it.index] }) { WorldPoint(it.value, 0.0) }
+            .map { group -> group.map { it.index } }
 
     @Test
     fun `enough nodes near each other are one group, fewer are not`() {
@@ -15,9 +16,10 @@ class GroupsTest {
     }
 
     @Test
-    fun `two at the same place are a group, however near the map is`() {
-        assertEquals(listOf(listOf(0, 2), listOf(1)), groups(5.0, 6.0, 5.0))
-        assertEquals(listOf(listOf(0, 2), listOf(1)), groups(5.0, 6.0, 5.0, reach = 0.0))
+    fun `those that stand for several nodes count as several, but one alone is no group`() {
+        assertEquals(listOf(listOf(0, 1)), groups(0.0, 3.0, sizes = listOf(3, 1)))
+        assertEquals(listOf(listOf(0), listOf(1)), groups(0.0, 3.0, sizes = listOf(2, 1)))
+        assertEquals(listOf(listOf(0), listOf(1)), groups(0.0, 30.0, sizes = listOf(9, 1)))
     }
 
     @Test

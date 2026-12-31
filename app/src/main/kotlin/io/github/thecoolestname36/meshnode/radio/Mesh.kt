@@ -55,6 +55,8 @@ data class Node(
     val fix: Fix?,
     /** Whether the radio knows its public key, without which nothing can be sent to this node alone. */
     val hasKey: Boolean = false,
+    /** Marked so in the official app; the radio keeps it. */
+    val isFavourite: Boolean = false,
 )
 
 /**
@@ -147,6 +149,7 @@ private fun NodeInfo.toNode(before: Node?): Node {
         // Without the altitude: nodes on one spot of the map are at the same place, however high.
         fix = position?.let { p -> p.toLatLng()?.let { Fix(it.copy(altitudeMeters = null), p.time, p.within()) } } ?: before?.fix,
         hasKey = (user?.public_key?.size ?: 0) == PUBLIC_KEY_BYTES,
+        isFavourite = is_favorite,
     )
 }
 

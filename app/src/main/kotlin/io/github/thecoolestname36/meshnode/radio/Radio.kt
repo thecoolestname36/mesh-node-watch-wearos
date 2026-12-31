@@ -271,15 +271,15 @@ class Radio(
         launch {
             // Packets are taken from what comes in, not from the session. A radio hands over what waited for an app only
             // once, and the SDK holds that back until the connection is complete: with a stall it would be lost.
-            var ownNum = state.value.ownNum
             client.everythingButNodes().collect { message ->
-                message.my_info?.let { ownNum = it.my_node_num }
+                // Known before the connection is complete, or a text sent at that very moment would have no sender.
+                message.my_info?.let { info -> state.update { it.copy(ownNum = info.my_node_num) } }
                 message.queueStatus?.let(::note)
                 // While connecting, the SDK asks for the nodes as soon as the settings are complete.
                 if (message.config_complete_id == NODES_ONLY) lists.trySend(listSince.elapsedNow())
                 if (message.config_complete_id != null) listSince = TimeSource.Monotonic.markNow()
                 message.packet?.let { packet ->
-                    packet.textMessage(ownNum, secondsSince1970())?.let(messages::add)
+                    packet.textMessage(state.value.ownNum, secondsSince1970())?.let(messages::add)
                     state.update { it.heard(packet) }
                 }
             }

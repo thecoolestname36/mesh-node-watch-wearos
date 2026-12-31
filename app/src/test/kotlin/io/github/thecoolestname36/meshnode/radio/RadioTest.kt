@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.AdminMessage
 import org.meshtastic.proto.Data
@@ -355,6 +356,19 @@ class RadioTest {
             messages.list.first { all -> all.map { it.delivery } == listOf(Delivery.Heard, Delivery.Unconfirmed) }
             connection.cancelAndJoin()
             assertEquals(0, texts().size)
+        }
+    }
+
+    @Test
+    fun `the own number is known before the connection is complete, so that no text goes out without its sender`() = runBlocking {
+        withTimeout(20.seconds) {
+            val slow = FakeRadioTransport(TransportIdentity("fake:slow"))
+            val connection = launch { radio.stayConnected { slow } }
+            val radioSide = play(slow) {} // it tells its settings, and no nodes yet
+            val mesh = withTimeoutOrNull(3.seconds) { radio.mesh.first { it.ownNum == 7 } }
+            radioSide.cancelAndJoin()
+            connection.cancelAndJoin()
+            assertEquals(Link.Connecting, mesh?.link)
         }
     }
 

@@ -50,6 +50,16 @@ class RadioTest {
     }
 
     @Test
+    fun `no message is equal to the one before it, because a radio drops such a one over Bluetooth`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            while (nodeListRequests() < 4) delay(20)
+            connection.cancelAndJoin()
+            assertEquals(emptyList(), sent().zipWithNext().filter { (before, now) -> before == now }, "sent twice in a row")
+        }
+    }
+
+    @Test
     fun `nothing is sent onto the mesh by itself`() = runBlocking {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }
@@ -142,6 +152,7 @@ class RadioTest {
             radio.mesh.first { it.link == Link.Connected }
             radio.send(Chat.With(9), "Just for you")
             val id = messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single().id
+            while (fake.outboundPackets().none { it.decoded?.portnum == PortNum.TEXT_MESSAGE_APP }) delay(20) // the state is a little ahead
 
             val packet = fake.outboundPackets().single { it.decoded?.portnum == PortNum.TEXT_MESSAGE_APP }
             assertEquals(9, packet.to)

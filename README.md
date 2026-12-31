@@ -22,7 +22,8 @@ phone, server or account is needed.
 - **A watch** with Wear OS 4 or newer. It is made for the Galaxy Watch6 Classic and the Galaxy Watch5 (44 mm). A new Watch5 comes
   with Wear OS 3 and has to be updated first.
 - **A radio** with Meshtastic firmware 2.5.14 or newer and Bluetooth switched on. A radio with GPS is best, because your own place
-  on the map comes from the radio, not from the watch.
+  on the map comes from the radio, not from the watch. The app is made for the Heltec V4 with GPS and the Seeed Wio Tracker L1, and
+  other radios that run Meshtastic should work the same way. None has been tried with a real watch yet.
 - **A computer** to build and install the app. It is not in a store.
 
 ## Installing

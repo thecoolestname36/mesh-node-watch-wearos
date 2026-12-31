@@ -74,14 +74,23 @@ Tests have names that say what must be true. These guard the rules above, so do 
   `a direct message is private, and counts as delivered only when its receiver says so`,
   `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`
 - `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`
+- `RadioTest`: `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
 - `PlacementTest`, `TopoSheetTest`: positions are checked against the official app's formula and against the numbering of web
   map tiles, not against our own code
 
 When you fix a fault, first write the test that shows it, and see it fail.
 
 In the simulator:
-- Bluetooth works between simulated devices only. The maintainer keeps made-up radios for TCP and for the simulator's Bluetooth
-  outside the repository, in `~/mesh-node-test`, with a README. Use them, not a real radio, for anything that sends.
+- For what a radio does, use Meshtastic's real firmware: `meshtasticd`, the same code as a Linux program, from Meshtastic's package
+  archive (`ppa:meshtastic/beta`). Two of them with a local MQTT broker between them make a mesh that no real radio hears.
+  - Give it a file with `Lora:` / `  Module: sim` by `-c`. The option `-s` would turn off the encryption of direct messages.
+  - `General:` / `  MaxMessageQueue: 32` is the queue of a real radio; without it, it is 100.
+  - Set `mqtt.address` to 127.0.0.1 before or together with `mqtt.enabled`: without one it uses Meshtastic's public server.
+  - It takes one app at a time, and does not tell the mesh its name and key in the first ten minutes after a start.
+- Bluetooth works between simulated devices only. The maintainer has a bridge (Bumble) that puts `meshtasticd` on the simulator's
+  Bluetooth, with the address types of the ESP32 and the nRF52. It is outside the repository, in `~/mesh-node-test`, with a README.
+  Use these, not a real radio, for anything that sends. A radio that is made up shows only what we believe already: keep it for
+  faults that cannot be brought about otherwise.
 - With a real radio print counts and the app's own words only, and take no pictures of the screen.
 - After a start the watch shows its welcome screen or watch face over the app: `adb shell settings put global
   device_provisioned 1`, `adb shell settings put secure user_setup_complete 1`.

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.hierarchicalFocusGroup
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
@@ -97,13 +98,16 @@ internal val Link.colour: Color
         else -> Look.Connecting
     }
 
-/** Differs in shape as well, for those who cannot tell the colours apart. */
-internal val Link.icon: Int
-    get() = when (this) {
+/** The connection as an icon, the same wherever it shows. It differs in shape as well, for those who cannot tell the colours apart. */
+@Composable
+internal fun LinkIcon(link: Link, size: Dp = 20.dp, colour: Color = link.colour, description: String? = null) {
+    val icon = when (link) {
         Link.Connected -> R.drawable.ic_bluetooth
         Link.NotConnected -> R.drawable.ic_no_device
         else -> R.drawable.ic_cached
     }
+    Icon(painterResource(icon), description, Modifier.size(size), colour)
+}
 
 /** Ends a list above the menu button, which lies over the foot of every page, and begins it below the clock. */
 @Composable
@@ -135,7 +139,7 @@ fun MenuButton(link: Link, unread: Int, isOpen: Boolean, onClick: () -> Unit, mo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(if (isOpen) R.drawable.ic_close else R.drawable.ic_menu), null, Modifier.size(18.dp), Look.Text)
-            if (!isOpen) Icon(painterResource(link.icon), null, Modifier.size(17.dp), link.colour)
+            if (!isOpen) LinkIcon(link, 17.dp)
         }
         if (unread > 0 && !isOpen) Count(unread, Modifier.align(Alignment.TopEnd).offset(x = (-1).dp))
     }
@@ -168,12 +172,11 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
                 colors = ButtonDefaults.buttonColors(containerColor = if (isCurrent) Look.Node else Look.Black, contentColor = ink),
                 border = if (isCurrent) null else Look.Outline,
                 icon = {
-                    Icon(
-                        painterResource(if (isLink) link.icon else page.icon),
-                        if (isLink) linkText(link) else null,
-                        Modifier.size(20.dp),
-                        if (isLink && !isCurrent) link.colour else ink,
-                    )
+                    if (isLink) {
+                        LinkIcon(link, colour = if (isCurrent) ink else link.colour, description = linkText(link))
+                    } else {
+                        Icon(painterResource(page.icon), null, Modifier.size(20.dp), ink)
+                    }
                 },
             ) {
                 Text(page.label, Modifier.weight(1f))

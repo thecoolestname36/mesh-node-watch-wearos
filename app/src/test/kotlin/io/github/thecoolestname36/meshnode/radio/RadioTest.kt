@@ -279,16 +279,17 @@ class RadioTest {
             val perList = mutableListOf<Int>()
             val radioSide = play(busy) {
                 delay(200)
+                val isRepeated = radio.mesh.value.link == Link.Connected // before that, the look-out for a stall wakes it too
                 turns.set(0)
                 busy.tell { node_info = NodeInfo.Builder().also { it.num = 7 }.build() }
                 (100..299).forEach { num ->
                     busy.tell { node_info = NodeInfo.Builder().also { it.num = num }.build() }
                     delay(1) // over Bluetooth they come one by one
                 }
-                perList += turns.get()
+                if (isRepeated) perList += turns.get()
                 busy.tell { config_complete_id = NODES_ONLY }
             }
-            while (perList.size < 2) delay(20)
+            while (perList.isEmpty()) delay(20)
             delay(300)
             turns.set(0)
             delay(500)

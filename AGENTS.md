@@ -11,6 +11,18 @@ Wear OS, one Gradle module, no dependency injection, no database, no background 
 
 **Keep it as simple as possible.** Where the official Android app has solved something, do what it does.
 
+**Spend as little computing as possible.** A watch has a small battery and two slow cores, each about a tenth as fast as one of a PC.
+- No animations, and no visual flair that costs computing. Show a state with an icon, a colour or a word that stays still, also where the
+  official app lets something turn or move. What Wear OS brings by itself, such as rows that get smaller near the edge, may stay. Anything
+  else that moves needs the maintainer's word. Three things have it: the timer that flashes when it is done, which the maintainer wants to
+  keep, and, for now, the clock menu that comes down from the clock and the chat that scrolls to a new message.
+- Draw again, and work out again, only when something that shows has changed. An open app that nobody touches does next to nothing.
+- Read and decode only what is needed now: a picture when it comes onto the screen, not at the start.
+- Keep files and pictures off the main thread, above all before the first picture of the app.
+- Do not wake the app for each of many: take the nodes of a list together, and write a file now and then, not with every change.
+- Measure before and after, in a release build, and say both. Count work (instructions, pictures a second), because the seconds of a
+  simulator are not those of a watch. Leave out what does not pay for its code.
+
 ## Layout
 
 Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
@@ -71,7 +83,9 @@ watch may share its own GPS from the background.
 - Connected only while the app can be seen, or while the input of the watch covers it (three minutes at most).
 - Never connected after the user pressed "Disconnect", also after a new start, until the user presses "Connect" or picks a radio: a phone
   may be using the radio.
-- The menu button tells on every page whether there is a connection, by colour and by shape. It is at the foot, where the time is not.
+- The menu button tells on every page whether there is a connection, by colour and by shape. `LinkIcon` draws that, there, in the menu and on
+  "Connect", so that they cannot differ. It does not move: a ring that turns drew 60 pictures a second for as long as no
+  radio was near. It is at the foot, where the time is not.
   Only what asks for something may cover it: a question, the page of a message, and adding a radio with the pad for its PIN.
 - Connecting shows the steps of the official app, in its words (`Link`), on "Connect" and on the page of the radio. The map shows only the
   two in which the radio tells its settings and its nodes: a line that stays while no radio is near would be in the way. There is no

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,11 +20,8 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.Button
-import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.FilledTonalButton
-import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
@@ -60,7 +55,7 @@ fun ConnectScreen(
                     onClick = { onOpen(radio) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
-                    icon = { LinkSign(link) },
+                    icon = { LinkIcon(link) },
                     secondaryLabel = { Text(linkText(link)) },
                     label = { Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
@@ -107,7 +102,7 @@ fun OneRadioScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LinkSign(link)
+                    LinkIcon(link)
                     Text(linkText(link), color = link.colour)
                 }
             }
@@ -150,18 +145,4 @@ fun OneRadioScreen(
             })
         },
     )
-}
-
-/** The icon of the connection, or a ring that turns for as long as it is being made. */
-@Composable
-private fun LinkSign(link: Link) {
-    if (link == Link.Connected || link == Link.NotConnected) {
-        Icon(painterResource(link.icon), null, Modifier.size(20.dp), link.colour)
-    } else {
-        CircularProgressIndicator(
-            Modifier.size(20.dp),
-            ProgressIndicatorDefaults.colors(indicatorColor = link.colour, trackColor = Look.Colours.outlineVariant),
-            strokeWidth = 3.dp,
-        )
-    }
 }

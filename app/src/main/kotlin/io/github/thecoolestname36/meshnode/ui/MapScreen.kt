@@ -142,7 +142,8 @@ fun MapScreen(
             if (line != null) {
                 Text(
                     line,
-                    Modifier.align(Alignment.TopCenter).padding(top = 26.dp).background(Look.Ground, CircleShape) // below the time
+                    Modifier.align(Alignment.TopCenter).padding(top = 26.dp + LocalBelowClock.current) // below the clock
+                        .background(Look.Ground, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     color = Look.Warning,
                     style = MaterialTheme.typography.labelMedium,

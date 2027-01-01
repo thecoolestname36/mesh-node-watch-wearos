@@ -69,7 +69,11 @@ fun ClockMenu(stopwatch: Count?, timer: Count?, onStopwatch: (Count?) -> Unit, o
             } else {
                 Controls(stopwatch, R.drawable.ic_stopwatch, "stopwatch", onStopwatch)
             }
-            if (timer == null) MenuRow("Timer", R.drawable.ic_timer) { isChoosing = true } else Controls(timer, R.drawable.ic_timer, "timer", onTimer)
+            if (timer == null) {
+                MenuRow("Timer", R.drawable.ic_timer) { isChoosing = true }
+            } else {
+                Controls(timer, R.drawable.ic_timer, "timer", onTimer)
+            }
         }
     }
     Dialog(visible = isOther, onDismissRequest = { isOther = false }) {
@@ -106,7 +110,8 @@ private fun Controls(count: Count, @DrawableRes icon: Int, name: String, onChang
         val ink = if (isDone) Look.Connecting else Look.Text
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, Modifier.size(18.dp), ink)
-            Text(if (isDone) "Time is up" else text, color = ink, style = MaterialTheme.typography.titleLarge)
+            val style = MaterialTheme.typography.titleLarge
+            if (isDone) Text("Time is up", color = ink, style = style) else SteadyText(text, ink, style)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!isDone) {

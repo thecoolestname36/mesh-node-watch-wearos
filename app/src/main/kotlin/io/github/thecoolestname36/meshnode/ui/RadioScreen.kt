@@ -106,7 +106,7 @@ private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (N
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text(if (radios.isEmpty()) "Looking for radios" else "Add radio")

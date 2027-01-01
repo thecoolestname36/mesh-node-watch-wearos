@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -23,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,105 +121,107 @@ fun MeshNodeApp(
                 // Android may build the app anew while this screen is open. It must not come twice then.
                 if (bluetooth != null && (radios.isEmpty() || !bluetooth.isAllowed())) screens.navigate("add") { launchSingleTop = true }
             }
-            SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen && !isClockOpen)) {
-                val openNode = { num: Int -> screens.navigate("node/$num") }
-                composable(Page.Map.route) {
-                    MapScreen(
-                        map, savedMaps, sheets, mesh, hidden, maxAge, now,
-                        openNode,
-                        onOpenPlace = { num -> screens.navigate("place/$num") },
-                        onSaveMap,
-                    )
-                }
-                composable(Page.Nodes.route) { NodesScreen(mesh, hidden, now, openNode) }
-                composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
-                    PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
-                }
-                composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
-                    val num = it.arguments!!.getInt("num")
-                    NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") }, onRequestInfo = { requestInfo(num) })
-                }
-                val openChat = { chat: Chat ->
-                    screens.navigate(
-                        when (chat) {
-                            is Chat.InChannel -> "chat/${chat.index}"
-                            is Chat.With -> "direct/${chat.node}"
-                        },
-                    )
-                }
-                val showChat: @Composable (Chat) -> Unit = { chat ->
-                    ChatScreen(
-                        mesh,
-                        chat,
-                        texts.filter { it.chat == chat },
-                        now,
-                        onRead = { talk.messages.markRead(chat) },
-                        onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
-                        onWriting,
-                        onSend = { text, replyTo, instead ->
-                            instead?.let(talk.messages::remove)
-                            talk.radio.send(chat, text, replyTo)
-                        },
-                        onReact = { emoji, message ->
-                            val before = texts.filter { it.chat == chat }.ownReaction(emoji, message)
-                            // Once given, an emoji cannot be given again, nor taken back. One that did not get through can be sent again.
-                            if (before == null || before.canRepeat) {
-                                before?.let { talk.messages.remove(it.id) }
-                                talk.radio.send(chat, emoji, replyTo = message.id, isReaction = true)
-                            }
-                        },
-                    )
-                }
-                composable(Page.Messages.route) { ChatsScreen(mesh, texts, openChat) }
-                composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
-                    showChat(Chat.InChannel(it.arguments!!.getInt("channel")))
-                }
-                composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
-                    showChat(Chat.With(it.arguments!!.getInt("node")))
-                }
-                composable(Page.Settings.route) {
-                    SettingsScreen(
-                        mesh, hidden, maxAge,
-                        onOpenAge = { screens.navigate("age") },
-                        onOpenChannels = { screens.navigate("channels") },
-                    )
-                }
-                composable("age") {
-                    AgeScreen(maxAge) {
-                        settings.showUpTo(it)
-                        screens.popBackStack()
+            CompositionLocalProvider(LocalBelowClock provides if (stopwatch == null && timer == null) 0.dp else LABEL_ROW) {
+                SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen && !isClockOpen)) {
+                    val openNode = { num: Int -> screens.navigate("node/$num") }
+                    composable(Page.Map.route) {
+                        MapScreen(
+                            map, savedMaps, sheets, mesh, hidden, maxAge, now,
+                            openNode,
+                            onOpenPlace = { num -> screens.navigate("place/$num") },
+                            onSaveMap,
+                        )
                     }
-                }
-                composable("channels") { FilterScreen(mesh, hidden, settings::show, settings::showAll) }
-                val linkOf = { radio: ChosenRadio -> if (radio.address == chosen?.address) mesh.link else Link.NotConnected }
-                composable(Page.Connect.route) {
-                    val add = { screens.navigate("add") }
-                    ConnectScreen(radios, linkOf, { screens.navigate("radio/${Uri.encode(it.address)}") }, add.takeIf { bluetooth != null })
-                }
-                composable("radio/{address}") { entry ->
-                    val radio = radios.find { it.address == entry.arguments!!.getString("address") } ?: return@composable // removed
-                    val isChosen = radio.address == chosen?.address
-                    OneRadioScreen(
-                        radio, linkOf(radio),
-                        isInUse = isChosen && !isDisconnected,
-                        onConnect = {
-                            // What is in the way, the screen that adds a radio can ask for.
-                            val isReady = bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn() && bluetooth.isPaired(radio.address)
-                            if (isReady) onChoose(radio) else screens.navigate("add")
-                        },
-                        onDisconnect = { settings.disconnect(true) },
-                        onOpenNode = mesh.own?.takeIf { isChosen }?.let { { openNode(it.num) } },
-                        onRemove = {
+                    composable(Page.Nodes.route) { NodesScreen(mesh, hidden, now, openNode) }
+                    composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
+                        PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
+                    }
+                    composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
+                        val num = it.arguments!!.getInt("num")
+                        NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") }, onRequestInfo = { requestInfo(num) })
+                    }
+                    val openChat = { chat: Chat ->
+                        screens.navigate(
+                            when (chat) {
+                                is Chat.InChannel -> "chat/${chat.index}"
+                                is Chat.With -> "direct/${chat.node}"
+                            },
+                        )
+                    }
+                    val showChat: @Composable (Chat) -> Unit = { chat ->
+                        ChatScreen(
+                            mesh,
+                            chat,
+                            texts.filter { it.chat == chat },
+                            now,
+                            onRead = { talk.messages.markRead(chat) },
+                            onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
+                            onWriting,
+                            onSend = { text, replyTo, instead ->
+                                instead?.let(talk.messages::remove)
+                                talk.radio.send(chat, text, replyTo)
+                            },
+                            onReact = { emoji, message ->
+                                val before = texts.filter { it.chat == chat }.ownReaction(emoji, message)
+                                // Once given, an emoji cannot be given again, nor taken back. One that did not get through can be sent again.
+                                if (before == null || before.canRepeat) {
+                                    before?.let { talk.messages.remove(it.id) }
+                                    talk.radio.send(chat, emoji, replyTo = message.id, isReaction = true)
+                                }
+                            },
+                        )
+                    }
+                    composable(Page.Messages.route) { ChatsScreen(mesh, texts, openChat) }
+                    composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
+                        showChat(Chat.InChannel(it.arguments!!.getInt("channel")))
+                    }
+                    composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
+                        showChat(Chat.With(it.arguments!!.getInt("node")))
+                    }
+                    composable(Page.Settings.route) {
+                        SettingsScreen(
+                            mesh, hidden, maxAge,
+                            onOpenAge = { screens.navigate("age") },
+                            onOpenChannels = { screens.navigate("channels") },
+                        )
+                    }
+                    composable("age") {
+                        AgeScreen(maxAge) {
+                            settings.showUpTo(it)
                             screens.popBackStack()
-                            onRemove(radio.address)
-                        },
-                    )
-                }
-                if (bluetooth != null) {
-                    composable("add") {
-                        RadioScreen(bluetooth, radios) {
-                            onChoose(it)
-                            screens.popBackStack()
+                        }
+                    }
+                    composable("channels") { FilterScreen(mesh, hidden, settings::show, settings::showAll) }
+                    val linkOf = { radio: ChosenRadio -> if (radio.address == chosen?.address) mesh.link else Link.NotConnected }
+                    composable(Page.Connect.route) {
+                        val add = { screens.navigate("add") }
+                        ConnectScreen(radios, linkOf, { screens.navigate("radio/${Uri.encode(it.address)}") }, add.takeIf { bluetooth != null })
+                    }
+                    composable("radio/{address}") { entry ->
+                        val radio = radios.find { it.address == entry.arguments!!.getString("address") } ?: return@composable // removed
+                        val isChosen = radio.address == chosen?.address
+                        OneRadioScreen(
+                            radio, linkOf(radio),
+                            isInUse = isChosen && !isDisconnected,
+                            onConnect = {
+                                // What is in the way, the screen that adds a radio can ask for.
+                                val isReady = bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn() && bluetooth.isPaired(radio.address)
+                                if (isReady) onChoose(radio) else screens.navigate("add")
+                            },
+                            onDisconnect = { settings.disconnect(true) },
+                            onOpenNode = mesh.own?.takeIf { isChosen }?.let { { openNode(it.num) } },
+                            onRemove = {
+                                screens.popBackStack()
+                                onRemove(radio.address)
+                            },
+                        )
+                    }
+                    if (bluetooth != null) {
+                        composable("add") {
+                            RadioScreen(bluetooth, radios) {
+                                onChoose(it)
+                                screens.popBackStack()
+                            }
                         }
                     }
                 }

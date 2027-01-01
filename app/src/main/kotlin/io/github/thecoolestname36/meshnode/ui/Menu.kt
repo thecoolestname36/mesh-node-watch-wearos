@@ -99,12 +99,12 @@ internal val Link.icon: Int
         Link.NotConnected -> R.drawable.ic_no_device
     }
 
-/** Ends a list above the menu button, which lies over the foot of every page. */
+/** Ends a list above the menu button, which lies over the foot of every page, and begins it below the clock. */
 @Composable
 internal fun PaddingValues.aboveMenu() = PaddingValues(
     start = 10.dp,
     end = 10.dp,
-    top = calculateTopPadding(),
+    top = calculateTopPadding() + LocalBelowClock.current,
     bottom = maxOf(calculateBottomPadding(), 56.dp),
 )
 
@@ -186,14 +186,17 @@ internal fun Overlay(scroll: ScrollState, onClose: () -> Unit, content: @Composa
             .pointerInput(Unit) { detectTapGestures { close() } } // next to the rows
             .pointerInput(Unit) {
                 var moved = 0f
-                detectHorizontalDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved > size.width / 4) close() }) { _, by -> moved += by }
+                detectHorizontalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = { if (moved > size.width / 4) close() },
+                ) { _, by -> moved += by }
             }
             .hierarchicalFocusGroup(active = true),
     ) {
         Column(
-            Modifier.padding(top = 23.dp).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
+            Modifier.padding(top = 25.dp).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
-                .padding(start = 30.dp, end = 30.dp, top = 2.dp, bottom = 47.dp), // the last row ends above the X
+                .padding(start = 30.dp, end = 30.dp, top = 1.dp, bottom = 46.dp), // the last row ends above the X
             verticalArrangement = Arrangement.spacedBy(4.dp),
             content = content,
         )

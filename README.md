@@ -64,8 +64,8 @@ the place, zoom in and press "Download map" or "Download detailed map".
 | --- | --- |
 | Get to another page | The button at the bottom opens the menu, with the same pages as the official app. The X closes it again |
 | See whether your radio is connected | The same button, on every page: green with the Bluetooth sign is connected, orange with arrows is connecting, red with a crossed-out radio is not connected |
-| Start a stopwatch or a timer | Tap the clock. Tap it again to pause, reset or remove them. They show next to the clock, and go on while the app is closed |
-| Know when a timer is done | It flashes orange next to the clock. There is no sound or vibration, and nothing outside the app |
+| Start a stopwatch or a timer | Tap the clock. Tap it again to pause, reset or remove them. They show below the clock, and go on while the app is closed |
+| Know when a timer is done | It flashes orange below the clock. There is no sound or vibration, and nothing outside the app |
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
 | Go back to yourself | Tap an empty spot on the map |

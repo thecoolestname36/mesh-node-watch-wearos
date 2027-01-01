@@ -201,7 +201,7 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - British spelling in code (`centre`, `colour`). About 140 characters a line at most.
 - Texts on the screen are short, in sentence case, and say what the user can do.
 - Distances in feet, and in miles from one mile on.
-- The clock is always in the middle at the top, a stopwatch to its left, a timer to its right. A timer that is done flashes there, and
+- The clock is always in the middle at the top, a button like the one for the menu, with a stopwatch and a timer side by side below it. A timer that is done flashes there, and
   does nothing else: no sound, no vibration, no alert while the app is closed. The maintainer chose so.
 - Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
   of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are

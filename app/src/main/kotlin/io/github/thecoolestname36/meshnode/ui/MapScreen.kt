@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.AlertDialog
-import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -170,7 +169,7 @@ fun MapScreen(
         title = { Text("Download a map of this area?") },
         text = { Text("Up to 5 MB. It then works offline.", textAlign = TextAlign.Center) },
         confirmButton = {
-            AlertDialogDefaults.ConfirmButton(onClick = {
+            Confirm(onClick = {
                 asked = true
                 view.centre?.let(onSaveMap)
             })

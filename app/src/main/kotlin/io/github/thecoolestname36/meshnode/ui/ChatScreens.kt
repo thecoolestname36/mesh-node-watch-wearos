@@ -39,7 +39,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
-import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Dialog
 import androidx.wear.compose.material3.FilledTonalButton
@@ -251,7 +250,7 @@ fun ChatScreen(
             )
         },
         confirmButton = {
-            AlertDialogDefaults.ConfirmButton(onClick = {
+            Confirm(onClick = {
                 if (isAsking && hasReason) onSend(fitting, replyTo, again) // not again while the dialog goes away
                 isAsking = false
             })

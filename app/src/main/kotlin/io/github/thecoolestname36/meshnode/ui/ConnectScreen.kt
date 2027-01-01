@@ -21,7 +21,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
-import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
@@ -143,7 +142,7 @@ fun OneRadioScreen(
         title = { Text("Remove ${radio.name}?") },
         text = { Text("This deletes its messages from this watch.", textAlign = TextAlign.Center) },
         confirmButton = {
-            AlertDialogDefaults.ConfirmButton(onClick = {
+            Confirm(onClick = {
                 isAsking = false
                 onRemove()
             })

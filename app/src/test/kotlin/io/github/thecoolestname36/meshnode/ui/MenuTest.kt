@@ -18,5 +18,7 @@ class MenuTest {
         assertEquals(Page.Nodes, pageOf("node/{num}"))
         assertEquals(Page.Map, pageOf("place/{num}"))
         assertEquals(Page.Settings, pageOf("channels"))
+        assertEquals(Page.Settings, pageOf("age"))
+        assertEquals(Page.Connect, pageOf("radio/{address}"))
     }
 }

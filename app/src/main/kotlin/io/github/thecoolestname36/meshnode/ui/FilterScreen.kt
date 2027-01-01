@@ -33,7 +33,7 @@ fun FilterScreen(
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text("Channels on map")
@@ -64,7 +64,7 @@ fun FilterScreen(
 }
 
 /** Off, a switch is black like the rows of other lists. Unlike those it takes no outline, so it is painted with the shape. */
-private class Outlined(private val inner: SurfaceTransformation) : SurfaceTransformation by inner {
+internal class Outlined(private val inner: SurfaceTransformation) : SurfaceTransformation by inner {
     override fun createContainerPainter(painter: Painter, shape: Shape, border: BorderStroke?) =
         inner.createContainerPainter(painter, shape, border ?: Look.Outline)
 }

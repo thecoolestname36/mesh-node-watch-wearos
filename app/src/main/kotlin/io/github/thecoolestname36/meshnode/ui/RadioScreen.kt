@@ -44,9 +44,9 @@ import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.NearbyRadio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 
-/** Picks a radio and pairs with it. */
+/** Finds a radio and pairs with it. */
 @Composable
-fun RadioScreen(bluetooth: Bluetooth, chosen: ChosenRadio?, onPaired: (ChosenRadio) -> Unit) {
+fun RadioScreen(bluetooth: Bluetooth, added: List<ChosenRadio>, onPaired: (ChosenRadio) -> Unit) {
     var isAllowed by remember { mutableStateOf(bluetooth.isAllowed()) }
     var isOn by remember { mutableStateOf(bluetooth.isOn()) }
     LifecycleResumeEffect(Unit) { // both can be changed outside the app
@@ -70,7 +70,7 @@ fun RadioScreen(bluetooth: Bluetooth, chosen: ChosenRadio?, onPaired: (ChosenRad
             }
         }
 
-        radio == null -> RadioList(bluetooth, chosen, onPick = { picked = it })
+        radio == null -> RadioList(bluetooth, added, onPick = { picked = it })
 
         else -> PairScreen(
             radio.name,
@@ -101,7 +101,7 @@ private fun AskToAllow(onAnswer: () -> Unit) {
 }
 
 @Composable
-private fun RadioList(bluetooth: Bluetooth, chosen: ChosenRadio?, onPick: (NearbyRadio) -> Unit) {
+private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (NearbyRadio) -> Unit) {
     val radios by remember { bluetooth.nearby() }.collectAsStateWithLifecycle(emptyList())
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
@@ -109,7 +109,7 @@ private fun RadioList(bluetooth: Bluetooth, chosen: ChosenRadio?, onPick: (Nearb
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
-                    Text(if (radios.isEmpty()) "Looking for radios" else "Choose radio")
+                    Text(if (radios.isEmpty()) "Looking for radios" else "Add radio")
                 }
             }
             items(radios, key = { it.address }) { radio ->
@@ -118,7 +118,7 @@ private fun RadioList(bluetooth: Bluetooth, chosen: ChosenRadio?, onPick: (Nearb
                     onClick = { onPick(radio) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
-                    secondaryLabel = { Text(if (radio.address == chosen?.address) "Your radio" else strengthText(radio.strength)) },
+                    secondaryLabel = { Text(if (added.any { it.address == radio.address }) "Added already" else strengthText(radio.strength)) },
                     label = { Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }

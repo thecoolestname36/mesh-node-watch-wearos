@@ -30,7 +30,7 @@ fun NodeScreen(mesh: Mesh, num: Int, now: Int, onWrite: () -> Unit, onRequestInf
     val list = rememberTransformingLazyColumnState()
     val node = mesh.nodes[num]
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item { ListHeader { Text(node?.longName ?: "Gone from the radio", textAlign = TextAlign.Center) } }
             items(node?.let { mesh.facts(it, now) }.orEmpty()) { (name, value) ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {

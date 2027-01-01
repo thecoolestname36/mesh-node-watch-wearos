@@ -2,6 +2,7 @@
 package io.github.thecoolestname36.meshnode
 
 import android.os.Bundle
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.Lifecycle
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import org.meshtastic.sdk.RadioTransport
 
@@ -43,6 +45,7 @@ open class MainActivity : ComponentActivity() {
     protected open fun transport(address: String): RadioTransport = bluetooth!!.transport(address)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE) // a watch shows none, but a phone does
         super.onCreate(savedInstanceState)
         val map = MutableStateFlow<MapState>(MapState.Loading)
         lifecycleScope.launch(Dispatchers.IO) { map.value = readMap() } // now, or it would wait until the first screen is drawn
@@ -69,6 +72,10 @@ open class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             current.collectLatest { talk ->
                 launch(Dispatchers.IO) { talk.messages.keep() }
+                launch {
+                    talk.radio.mesh.mapNotNull { it.own?.longName?.ifBlank { null } }.distinctUntilChanged()
+                        .collect { name -> talk.address?.let { settings.rename(it, name) } }
+                }
                 talk.radio.mesh.map { it.fixChannels }.distinctUntilChanged().drop(1).collect { settings.keepFixChannels(talk.address, it) }
             }
         }
@@ -76,18 +83,26 @@ open class MainActivity : ComponentActivity() {
             settings.choose(chosen)
             if (chosen.address != current.value.address) current.value = talkWith(chosen.address)
         }
+        val remove = { address: String ->
+            settings.remove(address)
+            if (address == current.value.address) current.value = talkWith(null)
+            messagesOf(address).delete()
+            Unit
+        }
         val maps = SavedMaps(File(filesDir, "maps"))
         val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
-        setContent { MeshNodeApp(map, maps, saveMap, current, { isWriting.value = it }, settings, bluetooth, choose) }
+        setContent { MeshNodeApp(map, maps, saveMap, current, { isWriting.value = it }, settings, bluetooth, choose, remove) }
     }
 
     /** Each radio has its own messages, as in the official app: another one does not know who or what the chats of this one are. */
     private fun talkWith(address: String?): Talk {
-        val file = File(filesDir, if (address == null) "messages" else "messages $address")
+        val file = messagesOf(address)
         if (address != null && !file.exists()) File(filesDir, "messages").renameTo(file) // from when there was one file for all
         val messages = Messages(file)
         return Talk(address, Radio(messages, settings.fixChannels(address)), messages)
     }
+
+    private fun messagesOf(address: String?) = File(filesDir, if (address == null) "messages" else "messages $address")
 
     private fun readMap(): MapState =
         readFieldMap(assets.open("map.kmz").use { it.readBytes() })?.let(MapState::Ready) ?: MapState.Unreadable

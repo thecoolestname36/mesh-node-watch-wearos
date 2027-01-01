@@ -38,7 +38,7 @@ fun NodesScreen(
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     val nodes = mesh.nearestFirst(mesh.shown(hiddenChannels))
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     // Without an own place no distance is known.
@@ -60,7 +60,7 @@ fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, 
     val spot = mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)).find { stack -> stack.members.any { it.num == num } }
     val nodes = spot?.members.orEmpty().sortedByDescending { it.fix?.time }
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text("${nodes.size} at this place")

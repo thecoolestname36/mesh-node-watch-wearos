@@ -3,7 +3,6 @@ package io.github.thecoolestname36.meshnode.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,7 +75,7 @@ internal fun linkText(link: Link): String = when (link) {
     Link.NotConnected -> "Not connected"
 }
 
-private val Link.colour: Color
+internal val Link.colour: Color
     get() = when (this) {
         Link.Connected -> Look.Node
         Link.Connecting -> Look.Connecting
@@ -84,20 +83,20 @@ private val Link.colour: Color
     }
 
 /** Differs in shape as well, for those who cannot tell the colours apart. */
-private val Link.icon: Int
+internal val Link.icon: Int
     get() = when (this) {
         Link.Connected -> R.drawable.ic_bluetooth
         Link.Connecting -> R.drawable.ic_cached
         Link.NotConnected -> R.drawable.ic_no_device
     }
 
-/** Starts a list below the menu button, which lies over every page. */
+/** Ends a list above the menu button, which lies over the foot of every page. */
 @Composable
-internal fun PaddingValues.belowMenu() = PaddingValues(
+internal fun PaddingValues.aboveMenu() = PaddingValues(
     start = 10.dp,
     end = 10.dp,
-    top = maxOf(calculateTopPadding(), 52.dp),
-    bottom = calculateBottomPadding(),
+    top = calculateTopPadding(),
+    bottom = maxOf(calculateBottomPadding(), 56.dp),
 )
 
 /**
@@ -109,7 +108,7 @@ fun MenuButton(link: Link, unread: Int, isOpen: Boolean, onClick: () -> Unit, mo
     val says = listOfNotNull(if (isOpen) "Close menu" else "Open menu", linkText(link), if (unread > 0) "$unread new" else null)
     // Larger than it looks, because fingers are.
     Box(
-        modifier.padding(top = 15.dp).size(width = 76.dp, height = 40.dp)
+        modifier.padding(bottom = 7.dp).size(width = 76.dp, height = 40.dp)
             .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = says.joinToString() },
         contentAlignment = Alignment.Center,
@@ -155,9 +154,9 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
             .hierarchicalFocusGroup(active = true),
     ) {
         Column(
-            Modifier.padding(top = 50.dp).requestFocusOnHierarchyActive() // below the X
+            Modifier.padding(top = 23.dp, bottom = 45.dp).requestFocusOnHierarchyActive() // between the time and the X
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
-                .padding(start = 30.dp, end = 30.dp, top = 3.dp, bottom = 48.dp),
+                .padding(horizontal = 30.dp, vertical = 2.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Page.entries.forEach { page ->
@@ -168,7 +167,7 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
                     onClick = { onPick(page) },
                     modifier = Modifier.fillMaxWidth().semantics { selected = isCurrent },
                     colors = ButtonDefaults.buttonColors(containerColor = if (isCurrent) Look.Node else Look.Black, contentColor = ink),
-                    border = if (isCurrent) null else BorderStroke(1.5.dp, Look.Colours.outlineVariant),
+                    border = if (isCurrent) null else Look.Outline,
                     icon = {
                         Icon(
                             painterResource(if (isLink) link.icon else page.icon),

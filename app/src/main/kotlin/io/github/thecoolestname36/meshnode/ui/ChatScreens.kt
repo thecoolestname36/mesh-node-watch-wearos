@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,8 +30,7 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
-import androidx.wear.compose.material3.EdgeButton
-import androidx.wear.compose.material3.EdgeButtonSize
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
@@ -58,7 +56,7 @@ fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text(if (chats.isEmpty()) "No channels yet" else "Messages")
@@ -107,7 +105,9 @@ fun ChatScreen(
     val channel = (chat as? Chat.InChannel)?.let { mesh.channels.find { channel -> channel.index == it.index } }
     val node = (chat as? Chat.With)?.let { mesh.nodes[it.node] }
     val canWrite = channel != null || node?.hasKey == true
-    val list = rememberTransformingLazyColumnState(initialAnchorItemIndex = messages.size) // the header is item 0
+    val lacksKey = node != null && !node.hasKey
+    val end = messages.size + if (lacksKey) 2 else 1 // "Write"; the header is item 0
+    val list = rememberTransformingLazyColumnState(initialAnchorItemIndex = end)
     val shape = rememberTransformationSpec()
     var draft by rememberSaveable { mutableStateOf("") } // stays when it was sent, because the dialog shows it until it is gone
     var isAsking by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +115,7 @@ fun ChatScreen(
 
     LaunchedEffect(messages.lastOrNull()?.id) {
         onRead()
-        if (messages.isNotEmpty()) list.animateScrollToItem(messages.size)
+        if (messages.isNotEmpty()) list.animateScrollToItem(end)
     }
     val input = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
         onWriting(false)
@@ -126,20 +126,8 @@ fun ChatScreen(
             isAsking = true
         }
     }
-    ScreenScaffold(
-        list,
-        edgeButton = {
-            EdgeButton(
-                onClick = {
-                    onWriting(true)
-                    runCatching { input.launch(inputIntent("To $name")) }.onFailure { onWriting(false) }
-                },
-                buttonSize = EdgeButtonSize.Small,
-                enabled = canWrite,
-            ) { Text("Write") }
-        },
-    ) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+    ScreenScaffold(list) { padding ->
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -162,7 +150,7 @@ fun ChatScreen(
                     }.takeIf { canTap },
                 )
             }
-            if (node != null && !node.hasKey) {
+            if (lacksKey) {
                 item {
                     Text(
                         "Your radio does not know the key of this node yet, so it cannot send it anything in private.",
@@ -180,6 +168,17 @@ fun ChatScreen(
                         transformation = SurfaceTransformation(shape),
                     ) { Text("Request user info") }
                 }
+            }
+            item {
+                Button(
+                    onClick = {
+                        onWriting(true)
+                        runCatching { input.launch(inputIntent("To $name")) }.onFailure { onWriting(false) }
+                    },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    enabled = canWrite,
+                    transformation = SurfaceTransformation(shape),
+                ) { Text("Write", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
             }
         }
     }

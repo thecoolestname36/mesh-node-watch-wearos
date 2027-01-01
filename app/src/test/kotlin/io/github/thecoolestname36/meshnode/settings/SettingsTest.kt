@@ -51,6 +51,35 @@ class SettingsTest {
         assertEquals(MaxAge.Any, settings().maxAge.value)
     }
 
+    @Test
+    fun `all radios that were added are there again, under the names that they gave themselves`() {
+        val settings = settings()
+        settings.choose(two)
+        settings.choose(one)
+        settings.rename("01", "Zulu")
+        settings.choose(one) // as it is called on Bluetooth
+        assertEquals(listOf("Two", "Zulu"), settings().radios.value.map { it.name })
+        assertEquals("Zulu", settings().radio.value?.name)
+    }
+
+    @Test
+    fun `of a removed radio nothing is kept, and the others stay`() {
+        val settings = settings()
+        settings.choose(two)
+        settings.choose(one)
+        settings.show(2, false)
+        settings.remove("01")
+        assertEquals(null to listOf(two), settings().radio.value to settings().radios.value)
+        settings.choose(one)
+        assertEquals(emptySet(), settings.hiddenChannels.value)
+    }
+
+    @Test
+    fun `the one radio of an earlier version is still there`() {
+        file += mapOf("radioAddress" to "01", "radioName" to "One")
+        assertEquals(one to listOf(one), settings().radio.value to settings().radios.value)
+    }
+
     /** Only what the app uses of it. */
     private fun inMemory(content: MutableMap<String, Any?>): SharedPreferences {
         fun <T> made(type: Class<T>, call: (self: Any, name: String, args: Array<Any?>) -> Any?): T = type.cast(
@@ -58,6 +87,7 @@ class SettingsTest {
         )
         val editor = made(SharedPreferences.Editor::class.java) { self, name, args ->
             if (name.startsWith("put")) content[args[0] as String] = args[1]
+            if (name == "remove") content.remove(args[0])
             if (name == "apply") null else self
         }
         return made(SharedPreferences::class.java) { _, name, args -> if (name == "edit") editor else content[args[0]] ?: args[1] }

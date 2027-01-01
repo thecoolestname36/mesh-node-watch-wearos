@@ -2,6 +2,8 @@
 package io.github.thecoolestname36.meshnode.radio
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -27,6 +29,10 @@ class Bluetooth(private val context: Context) {
     fun isAllowed() = PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     fun isOn() = adapter?.isEnabled == true
+
+    /** Whether Android is still paired with the radio at [address]: that can be undone in the settings of the watch. */
+    @SuppressLint("MissingPermission") // asked for before
+    fun isPaired(address: String) = adapter?.getRemoteDevice(address)?.bondState == BluetoothDevice.BOND_BONDED
 
     /** The radios in reach that are not connected to another app, in the order in which they were first heard. */
     fun nearby(): Flow<List<NearbyRadio>> = BleScanner.scan()

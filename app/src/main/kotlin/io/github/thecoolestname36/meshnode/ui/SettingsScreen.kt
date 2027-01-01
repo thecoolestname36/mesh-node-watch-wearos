@@ -8,10 +8,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.RadioButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
@@ -23,19 +25,18 @@ import io.github.thecoolestname36.meshnode.radio.Mesh
 
 /** The settings of this app. Those of the radio are for the official app. */
 @Composable
-fun SettingsScreen(mesh: Mesh, hidden: Set<Int>, maxAge: MaxAge, onMaxAge: (MaxAge) -> Unit, onOpenChannels: () -> Unit) {
+fun SettingsScreen(mesh: Mesh, hidden: Set<Int>, maxAge: MaxAge, onOpenAge: () -> Unit, onOpenChannels: () -> Unit) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) { Text("Settings") }
             }
             item {
-                // Each press takes the next one: there are only five.
                 FilledTonalButton(
                     border = Look.Outline,
-                    onClick = { onMaxAge(MaxAge.entries[(maxAge.ordinal + 1) % MaxAge.entries.size]) },
+                    onClick = onOpenAge,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
                     secondaryLabel = { Text(maxAgeText(maxAge)) },
@@ -60,6 +61,30 @@ fun SettingsScreen(mesh: Mesh, hidden: Set<Int>, maxAge: MaxAge, onMaxAge: (MaxA
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+/** How old a position may be to show on the map. */
+@Composable
+fun AgeScreen(maxAge: MaxAge, onPick: (MaxAge) -> Unit) {
+    val list = rememberTransformingLazyColumnState()
+    val shape = rememberTransformationSpec()
+    ScreenScaffold(list) { padding ->
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+            item {
+                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) { Text("Positions from") }
+            }
+            items(MaxAge.entries) { age ->
+                val isOn = age == maxAge
+                RadioButton(
+                    selected = isOn,
+                    onSelect = { onPick(age) },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    transformation = SurfaceTransformation(shape).let { if (isOn) it else Outlined(it) },
+                    label = { Text(maxAgeText(age)) },
                 )
             }
         }

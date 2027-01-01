@@ -54,7 +54,7 @@ watch may share its own GPS from the background.
 - Connected only while the app can be seen, or while the input of the watch covers it (three minutes at most).
 - Never connected after the user pressed "Disconnect", also after a new start, until the user presses "Connect" or picks a radio: a phone
   may be using the radio.
-- The menu button tells on every page whether there is a connection, by colour and by shape. Nothing may cover it but the list of radios
+- The menu button tells on every page whether there is a connection, by colour and by shape. It is at the foot, where the time is not. Nothing may cover it but the list of radios
   and the pad for the PIN.
 - Each radio has its own messages, channel switches and mesh (`Talk`). Nothing of one shows with another, and nothing is sent by another.
 

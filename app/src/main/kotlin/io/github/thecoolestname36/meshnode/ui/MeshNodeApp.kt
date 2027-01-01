@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +38,7 @@ import io.github.thecoolestname36.meshnode.map.TopoSheet
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.Chat
+import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
@@ -57,6 +61,8 @@ fun MeshNodeApp(
     /** Null when the radio is not reached over Bluetooth. */
     bluetooth: Bluetooth?,
     onChoose: (ChosenRadio) -> Unit,
+    /** Forgets the radio with this address and its messages. */
+    onRemove: (String) -> Unit,
 ) {
     val screens = rememberSwipeDismissableNavController()
     // Read inside the screens below, not here: the navigation keeps the screens that it was first given.
@@ -67,6 +73,7 @@ fun MeshNodeApp(
     val texts by talk.messages.list.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
+    val radios by settings.radios.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
     val isDisconnected by settings.isDisconnected.collectAsStateWithLifecycle()
     val now by secondsSince1970()
@@ -86,11 +93,12 @@ fun MeshNodeApp(
         val screen by screens.currentBackStackEntryAsState()
         val route = screen?.destination?.route
         var isMenuOpen by rememberSaveable { mutableStateOf(false) }
-        AppScaffold {
+        // A watch has no bars. On a phone, where the app can be tried, the menu button would lie on the one for the home screen.
+        AppScaffold(Modifier.background(Look.Black).systemBarsPadding()) {
             // Nothing works without a radio, so that comes first.
             LaunchedEffect(Unit) {
                 // Android may build the app anew while this screen is open. It must not come twice then.
-                if (bluetooth != null && (chosen == null || !bluetooth.isAllowed())) screens.navigate("radios") { launchSingleTop = true }
+                if (bluetooth != null && (radios.isEmpty() || !bluetooth.isAllowed())) screens.navigate("add") { launchSingleTop = true }
             }
             SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen)) {
                 val openNode = { num: Int -> screens.navigate("node/$num") }
@@ -141,24 +149,46 @@ fun MeshNodeApp(
                     showChat(Chat.With(it.arguments!!.getInt("node")))
                 }
                 composable(Page.Settings.route) {
-                    SettingsScreen(mesh, hidden, maxAge, settings::showUpTo, onOpenChannels = { screens.navigate("channels") })
+                    SettingsScreen(
+                        mesh, hidden, maxAge,
+                        onOpenAge = { screens.navigate("age") },
+                        onOpenChannels = { screens.navigate("channels") },
+                    )
+                }
+                composable("age") {
+                    AgeScreen(maxAge) {
+                        settings.showUpTo(it)
+                        screens.popBackStack()
+                    }
                 }
                 composable("channels") { FilterScreen(mesh, hidden, settings::show, settings::showAll) }
+                val linkOf = { radio: ChosenRadio -> if (radio.address == chosen?.address) mesh.link else Link.NotConnected }
                 composable(Page.Connect.route) {
-                    val openRadios = { screens.navigate("radios") }
-                    ConnectScreen(
-                        mesh, chosen, isDisconnected, openNode,
+                    val add = { screens.navigate("add") }
+                    ConnectScreen(radios, linkOf, { screens.navigate("radio/${Uri.encode(it.address)}") }, add.takeIf { bluetooth != null })
+                }
+                composable("radio/{address}") { entry ->
+                    val radio = radios.find { it.address == entry.arguments!!.getString("address") } ?: return@composable // removed
+                    val isChosen = radio.address == chosen?.address
+                    OneRadioScreen(
+                        radio, linkOf(radio),
+                        isInUse = isChosen && !isDisconnected,
                         onConnect = {
-                            // What is in the way, the list of radios can ask for.
-                            if (bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn()) settings.disconnect(false) else openRadios()
+                            // What is in the way, the screen that adds a radio can ask for.
+                            val isReady = bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn() && bluetooth.isPaired(radio.address)
+                            if (isReady) onChoose(radio) else screens.navigate("add")
                         },
                         onDisconnect = { settings.disconnect(true) },
-                        onOpenRadios = openRadios.takeIf { bluetooth != null },
+                        onOpenNode = mesh.own?.takeIf { isChosen }?.let { { openNode(it.num) } },
+                        onRemove = {
+                            screens.popBackStack()
+                            onRemove(radio.address)
+                        },
                     )
                 }
                 if (bluetooth != null) {
-                    composable("radios") {
-                        RadioScreen(bluetooth, chosen) {
+                    composable("add") {
+                        RadioScreen(bluetooth, radios) {
                             onChoose(it)
                             screens.popBackStack()
                         }
@@ -180,8 +210,8 @@ fun MeshNodeApp(
                     onClose = { isMenuOpen = false },
                 )
             }
-            if (route != "radios") { // the pad for the PIN needs the whole screen
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            if (route != "add") { // the pad for the PIN needs the whole screen
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                     MenuButton(mesh.link, unread, isMenuOpen, onClick = { isMenuOpen = !isMenuOpen })
                 }
             }
@@ -193,8 +223,8 @@ fun MeshNodeApp(
 internal fun pageOf(route: String?): Page = when (route?.substringBefore('/')) {
     "messages", "chat", "direct" -> Page.Messages
     "nodes", "node" -> Page.Nodes
-    "settings", "channels" -> Page.Settings
-    "connect" -> Page.Connect
+    "settings", "age", "channels" -> Page.Settings
+    "connect", "radio" -> Page.Connect
     else -> Page.Map
 }
 

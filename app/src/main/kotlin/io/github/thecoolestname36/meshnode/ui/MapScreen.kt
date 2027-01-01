@@ -143,7 +143,7 @@ fun MapScreen(
             if (line != null) {
                 Text(
                     line,
-                    Modifier.align(Alignment.TopCenter).padding(top = 54.dp).background(Look.Ground, CircleShape) // below the menu button
+                    Modifier.align(Alignment.TopCenter).padding(top = 26.dp).background(Look.Ground, CircleShape) // below the time
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     color = Look.Warning,
                     style = MaterialTheme.typography.labelMedium,
@@ -152,7 +152,7 @@ fun MapScreen(
             if (missing != Missing.Nothing && saving != Saving.Busy) {
                 CompactButton(
                     onClick = { view.centre?.let(onSaveMap) },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 46.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Look.Black, contentColor = Look.Text),
                     border = Look.Outline,
                 ) {

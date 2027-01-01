@@ -11,10 +11,20 @@ import kotlinx.coroutines.flow.asStateFlow
 /** The radio that the user chose, by its Bluetooth address. */
 data class ChosenRadio(val address: String, val name: String)
 
-/** What the app remembers, in one small file on the watch: the chosen radio, and for each radio what belongs to it. */
+/** What the app remembers, in one small file on the watch: the radios that the user added, and for each what belongs to it. */
 class Settings(private val file: SharedPreferences) {
-    private val chosen = MutableStateFlow(file.getString(ADDRESS, null)?.let { ChosenRadio(it, file.getString(NAME, null).orEmpty()) })
+    private val added = MutableStateFlow(
+        file.getStringSet(RADIOS, null)?.map { ChosenRadio(it.substringBefore(' '), it.substringAfter(' ')) }?.byName()
+            // From when there was only one.
+            ?: listOfNotNull(file.getString(ADDRESS, null)?.let { ChosenRadio(it, file.getString(NAME, null).orEmpty()) }),
+    )
 
+    /** All that the user added, by name. */
+    val radios: StateFlow<List<ChosenRadio>> = added.asStateFlow()
+
+    private val chosen = MutableStateFlow(added.value.find { it.address == file.getString(ADDRESS, null) })
+
+    /** The one in use, if any. */
     val radio: StateFlow<ChosenRadio?> = chosen.asStateFlow()
 
     private val off = MutableStateFlow(file.getBoolean(DISCONNECTED, false))
@@ -24,15 +34,40 @@ class Settings(private val file: SharedPreferences) {
 
     private val hidden = MutableStateFlow(readHidden())
 
-    /** Takes [radio] from now on, and connects to it. */
+    /** Takes [radio] from now on, and connects to it. One that is added already keeps its name. */
     fun choose(radio: ChosenRadio) {
+        val known = added.value.find { it.address == radio.address }
+        if (known == null) keep(added.value + radio)
+        use(known ?: radio)
+        disconnect(false)
+    }
+
+    /** The radio at [address] told its own [name], which says more than the one that it has on Bluetooth. */
+    fun rename(address: String, name: String) {
+        keep(added.value.map { if (it.address == address) it.copy(name = name) else it })
+        chosen.value = added.value.find { it.address == chosen.value?.address }
+    }
+
+    fun remove(address: String) {
+        keep(added.value.filterNot { it.address == address })
         file.edit {
-            putString(ADDRESS, radio.address)
-            putString(NAME, radio.name)
+            remove(HIDDEN + address)
+            remove(FIX_CHANNELS + address)
         }
+        if (chosen.value?.address == address) use(null)
+    }
+
+    private fun List<ChosenRadio>.byName() = sortedBy { it.name.lowercase() }
+
+    private fun use(radio: ChosenRadio?) {
+        file.edit { putString(ADDRESS, radio?.address) }
         chosen.value = radio
         hidden.value = readHidden()
-        disconnect(false)
+    }
+
+    private fun keep(radios: List<ChosenRadio>) {
+        file.edit { putStringSet(RADIOS, radios.map { "${it.address} ${it.name}" }.toSet()) }
+        added.value = radios.byName()
     }
 
     fun disconnect(isDisconnected: Boolean) {
@@ -72,6 +107,7 @@ class Settings(private val file: SharedPreferences) {
         file.edit { putStringSet(FIX_CHANNELS + address, channels.map { (node, channel) -> "$node $channel" }.toSet()) }
 
     private companion object {
+        const val RADIOS = "radios"
         const val ADDRESS = "radioAddress"
         const val NAME = "radioName"
         const val DISCONNECTED = "disconnected"

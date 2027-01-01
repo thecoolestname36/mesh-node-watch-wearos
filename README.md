@@ -62,7 +62,7 @@ the place, zoom in and press "Download map" or "Download detailed map".
 
 | To do this | Do that |
 | --- | --- |
-| Get to another page | The button at the top opens the menu, with the same pages as the official app. The X closes it again |
+| Get to another page | The button at the bottom opens the menu, with the same pages as the official app. The X closes it again |
 | See whether your radio is connected | The same button, on every page: green with the Bluetooth sign is connected, orange with arrows is connecting, red with a crossed-out radio is not connected |
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
@@ -76,8 +76,9 @@ the place, zoom in and press "Download map" or "Download detailed map".
 | See how exact a place is | A circle means that the node shares only roughly where it is: somewhere inside |
 | Choose how old positions may be | "Settings", "Positions from". At first it is the last day |
 | Hide a channel from the map | "Settings", "Channels on map" |
-| Let your phone use the radio | "Connect", "Disconnect". The watch leaves the radio alone until you press "Connect" there. Disconnect the phone first |
-| Change to another radio, or pair one | "Connect", "Other radios". Each radio keeps its own messages |
+| Let your phone use the radio | "Connect", your radio, "Disconnect". The watch leaves the radio alone until you press "Connect" there. Disconnect the phone first |
+| Add a radio | "Connect", "Add radio" |
+| Change to another radio | "Connect", that radio, "Connect". Each radio keeps its own messages |
 | Go back one screen | Swipe to the right |
 | Leave the app | Press the watch's button. A swipe on the map moves the map and never closes the app |
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -147,16 +149,18 @@ private fun Count(count: Int, modifier: Modifier = Modifier) = Text(
 
 /** The pages, over the [current] one, which stays to be seen below. */
 @Composable
-fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose: () -> Unit) {
-    // Three rows fit, so for the last two it opens at its end.
-    Overlay(rememberScrollState(if (current > Page.Map) Int.MAX_VALUE else 0), onClose) {
+fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The current one is in the middle, as far as there are rows enough above and below it.
+    val middle = ROW / 2 + (ROW + GAP) * current.ordinal
+    val scroll = with(LocalDensity.current) { (middle - (maxHeight - ABOVE - BELOW) / 2).roundToPx().coerceAtLeast(0) }
+    Overlay(rememberScrollState(scroll), onClose) {
         Page.entries.forEach { page ->
             val isCurrent = page == current
             val isLink = page == Page.Connect
             val ink = if (isCurrent) Look.Colours.onPrimary else Look.Text
             Button(
                 onClick = { onPick(page) },
-                modifier = Modifier.fillMaxWidth().semantics { selected = isCurrent },
+                modifier = Modifier.fillMaxWidth().height(ROW).semantics { selected = isCurrent },
                 colors = ButtonDefaults.buttonColors(containerColor = if (isCurrent) Look.Node else Look.Black, contentColor = ink),
                 border = if (isCurrent) null else Look.Outline,
                 icon = {
@@ -174,6 +178,13 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
         }
     }
 }
+
+/** Kept free for the clock and for the X. */
+private val ABOVE = 26.dp
+private val BELOW = 46.dp
+
+private val ROW = 52.dp
+private val GAP = 4.dp
 
 /** Rows over the page, between the time and the X. A swipe to the right, or a tap next to them, closes it. */
 @Composable
@@ -194,10 +205,10 @@ internal fun Overlay(scroll: ScrollState, onClose: () -> Unit, content: @Composa
             .hierarchicalFocusGroup(active = true),
     ) {
         Column(
-            Modifier.padding(top = 25.dp).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
+            Modifier.padding(top = ABOVE).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
-                .padding(start = 30.dp, end = 30.dp, top = 1.dp, bottom = 46.dp), // the last row ends above the X
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(start = 30.dp, end = 30.dp, bottom = BELOW), // the last row ends above the X
+            verticalArrangement = Arrangement.spacedBy(GAP),
             content = content,
         )
     }

@@ -80,25 +80,29 @@ enum class Page(val label: String, @param:DrawableRes val icon: Int) {
     val route = label.lowercase()
 }
 
+/** In the words of the official app. */
 internal fun linkText(link: Link): String = when (link) {
-    Link.Connected -> "Connected"
-    Link.Connecting -> "Connecting"
     Link.NotConnected -> "Not connected"
+    Link.Connecting -> "Connecting to the radio"
+    Link.LoadingConfig -> "Loading radio config"
+    Link.LoadingNodes -> "Loading node list"
+    Link.Reconnecting -> "Reconnecting"
+    Link.Connected -> "Connected"
 }
 
 internal val Link.colour: Color
     get() = when (this) {
         Link.Connected -> Look.Node
-        Link.Connecting -> Look.Connecting
         Link.NotConnected -> Look.NotConnected
+        else -> Look.Connecting
     }
 
 /** Differs in shape as well, for those who cannot tell the colours apart. */
 internal val Link.icon: Int
     get() = when (this) {
         Link.Connected -> R.drawable.ic_bluetooth
-        Link.Connecting -> R.drawable.ic_cached
         Link.NotConnected -> R.drawable.ic_no_device
+        else -> R.drawable.ic_cached
     }
 
 /** Ends a list above the menu button, which lies over the foot of every page, and begins it below the clock. */

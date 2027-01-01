@@ -159,6 +159,8 @@ fun MapScreen(
                 saving == Saving.Busy -> "Downloading map"
                 saving == Saving.Failed -> "Download failed"
                 state is MapState.Unreadable -> "Can't read the map"
+                // That can take a while with a busy mesh. Before it there may be no radio near, and a line for that would stay.
+                mesh.link == Link.LoadingConfig || mesh.link == Link.LoadingNodes -> linkText(mesh.link)
                 // Else one would take the middle of the built-in map for the own place.
                 mesh.link == Link.Connected && own == null -> "No GPS position"
                 else -> null
@@ -170,7 +172,7 @@ fun MapScreen(
                         .background(Look.Ground, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     color = Look.Warning,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall, // or the longest would not fit below the round edge of a small watch
                 )
             }
             if (missing != Missing.Nothing && saving != Saving.Busy) {

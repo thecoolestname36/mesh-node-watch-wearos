@@ -41,7 +41,19 @@ data class Mesh(
     }
 }
 
-enum class Link { NotConnected, Connecting, Connected }
+/** The connection to the radio, with the steps in which the official app tells how it is made. */
+enum class Link {
+    NotConnected,
+    Connecting,
+
+    /** The radio tells its settings. */
+    LoadingConfig,
+
+    /** The radio tells its nodes, which takes the longest when there are many. */
+    LoadingNodes,
+    Reconnecting,
+    Connected,
+}
 
 data class Node(
     val num: Int,

@@ -42,6 +42,7 @@ import org.meshtastic.proto.Routing
 import org.meshtastic.proto.Waypoint
 import org.meshtastic.sdk.AdminResult
 import org.meshtastic.sdk.ChannelIndex
+import org.meshtastic.sdk.ConfigPhase
 import org.meshtastic.sdk.ConnectionState
 import org.meshtastic.sdk.InMemoryStorageProvider
 import org.meshtastic.sdk.MeshEvent
@@ -444,9 +445,11 @@ private fun FromRadio.isAnswer() = my_info != null || node_info != null || confi
 private fun ConnectionState.toLink() = when (this) {
     is ConnectionState.Connected -> Link.Connected
 
-    is ConnectionState.Connecting, is ConnectionState.Configuring, is ConnectionState.Reconnecting,
-    is ConnectionState.DeviceSleeping,
-    -> Link.Connecting
+    is ConnectionState.Connecting -> Link.Connecting
+
+    is ConnectionState.Configuring -> if (phase == ConfigPhase.Stage2) Link.LoadingNodes else Link.LoadingConfig
+
+    is ConnectionState.Reconnecting, is ConnectionState.DeviceSleeping -> Link.Reconnecting
 
     is ConnectionState.Disconnected, is ConnectionState.Disconnecting, is ConnectionState.Failed -> Link.NotConnected
 }

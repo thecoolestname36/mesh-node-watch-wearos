@@ -22,9 +22,11 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
@@ -58,7 +60,7 @@ fun ConnectScreen(
                     onClick = { onOpen(radio) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape),
-                    icon = { Icon(painterResource(link.icon), null, Modifier.size(20.dp), link.colour) },
+                    icon = { LinkSign(link) },
                     secondaryLabel = { Text(linkText(link)) },
                     label = { Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
@@ -105,7 +107,7 @@ fun OneRadioScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(painterResource(link.icon), null, Modifier.size(20.dp), link.colour)
+                    LinkSign(link)
                     Text(linkText(link), color = link.colour)
                 }
             }
@@ -148,4 +150,18 @@ fun OneRadioScreen(
             })
         },
     )
+}
+
+/** The icon of the connection, or a ring that turns for as long as it is being made. */
+@Composable
+private fun LinkSign(link: Link) {
+    if (link == Link.Connected || link == Link.NotConnected) {
+        Icon(painterResource(link.icon), null, Modifier.size(20.dp), link.colour)
+    } else {
+        CircularProgressIndicator(
+            Modifier.size(20.dp),
+            ProgressIndicatorDefaults.colors(indicatorColor = link.colour, trackColor = Look.Colours.outlineVariant),
+            strokeWidth = 3.dp,
+        )
+    }
 }

@@ -373,7 +373,27 @@ class RadioTest {
             val mesh = withTimeoutOrNull(3.seconds) { radio.mesh.first { it.ownNum == 7 } }
             radioSide.cancelAndJoin()
             connection.cancelAndJoin()
-            assertEquals(Link.Connecting, mesh?.link)
+            assertEquals(Link.LoadingConfig, mesh?.link)
+        }
+    }
+
+    @Test
+    fun `while it connects it says which step takes the time`() = runBlocking {
+        withTimeout(20.seconds) {
+            val slow = FakeRadioTransport(TransportIdentity("fake:slow"))
+            val connection = launch { radio.stayConnected { slow } }
+            radio.mesh.first { it.link == Link.LoadingConfig } // it has not told anything yet
+            val mayTell = CompletableDeferred<Unit>()
+            val radioSide = play(slow) {
+                mayTell.await()
+                tellNodes(slow)
+            }
+            radio.mesh.first { it.link == Link.LoadingNodes }
+            mayTell.complete(Unit)
+            radio.mesh.first { it.link == Link.Connected }
+            radioSide.cancelAndJoin()
+            connection.cancelAndJoin()
+            assertEquals(Link.NotConnected, radio.mesh.value.link)
         }
     }
 

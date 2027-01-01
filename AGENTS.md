@@ -68,6 +68,9 @@ watch may share its own GPS from the background.
   may be using the radio.
 - The menu button tells on every page whether there is a connection, by colour and by shape. It is at the foot, where the time is not.
   Only what asks for something may cover it: a question, the page of a message, and adding a radio with the pad for its PIN.
+- Connecting shows the steps of the official app, in its words (`Link`), on "Connect" and on the page of the radio. The map shows only the
+  two in which the radio tells its settings and its nodes: a line that stays while no radio is near would be in the way. There is no
+  percentage, because the SDK only ever says 0 or 50.
 - Each radio has its own messages, channel switches and mesh (`Talk`). Nothing of one shows with another, and nothing is sent by another.
 
 **Name and licence**
@@ -108,7 +111,8 @@ Tests have names that say what must be true. These guard the rules above, so do 
   `replies and reactions say which message they are for, and those to one node are private`,
   `a direct message that its receiver could not read does not look as if it had arrived`, `sent means that the radio said so`,
   `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`,
-  `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
+  `no message is equal to the one before it, because a radio drops such a one over Bluetooth`,
+  `while it connects it says which step takes the time`
 - `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`,
   `the messages of an earlier version, which knew no replies, are still there`
 - `ThreadTest`: `when two messages have the same number nobody knows which one is meant`
@@ -121,7 +125,7 @@ Tests have names that say what must be true. These guard the rules above, so do 
   `a deletion that the radio took counts, also when the app is closed right after it`
 - `SettingsTest`: `a radio that the user disconnected stays so after a new start, until the user connects`,
   `each radio keeps its own channels, and what is about the map is for all`
-- `MenuTest`: `the pages are those of the official app, in its order`
+- `MenuTest`: `the pages are those of the official app, in its order`, `the steps of connecting have the words of the official app`
 - `PlacementTest`, `TopoSheetTest`: positions are checked against the official app's formula and against the numbering of web
   map tiles, not against our own code
 

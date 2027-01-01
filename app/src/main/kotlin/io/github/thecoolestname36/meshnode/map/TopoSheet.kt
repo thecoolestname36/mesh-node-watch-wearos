@@ -90,13 +90,15 @@ fun Viewport.sheetsToDraw(saved: Collection<TopoSheet>): List<TopoSheet> {
 fun Viewport.bestLevel(): Int =
     TopoSheet.LEVELS.firstOrNull { scale / TopoSheet.around(centre, it).scale >= SMALLEST } ?: TopoSheet.LEVELS.last()
 
-/** What a map of [place] would bring to a view that is shown best by sheets of level [best]. */
-enum class Missing { Nothing, FinerMap, Map }
+/** The sheet that shows the middle of this view best. */
+fun Viewport.bestSheet() = TopoSheet.around(centre, bestLevel())
 
-fun Collection<TopoSheet>.missingAt(place: WorldPoint, best: Int): Missing {
-    val levels = filter { place in it.placement }.map { it.level }
-    return if (best in levels) Missing.Nothing else if (levels.any { it < best }) Missing.FinerMap else Missing.Map
-}
+/** Whether a map of the middle would show more than those that are [saved]. */
+fun Viewport.lacksMap(saved: Collection<TopoSheet>): Boolean =
+    bestLevel().let { best -> saved.none { it.level == best && centre in it.placement } }
+
+/** Whether the view still is where [sheet] shows it best: in the same area, and not zoomed to another level. */
+fun Viewport.isStillAt(sheet: TopoSheet) = centre in sheet.placement && bestLevel() == sheet.level
 
 /** Brings what this holds in line with [wanted]: reads what is missing, and only then lets go of what is no longer needed. */
 suspend fun <T : Any> MutableMap<TopoSheet, T>.follow(wanted: List<TopoSheet>, letGo: (T) -> Unit = {}, read: suspend (TopoSheet) -> T?) {

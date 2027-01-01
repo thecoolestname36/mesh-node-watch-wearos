@@ -259,7 +259,7 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - Ask the USGS server in that projection. For an area in degrees it draws a taller one without saying so. It reports its own
   errors as text with status 200.
 - The tiles of openstreetmap.org may not be stored for offline use.
-- The button to download shows only where a sheet is missing that would be drawn (`missingAt`): from far away the roughest one is all
+- The button to download shows only where a sheet is missing that would be drawn (`lacksMap`): from far away the roughest one is all
   there is to see, and a finer one alone is no map of it.
 
 ## Style

@@ -2,8 +2,11 @@
 package io.github.thecoolestname36.meshnode.ui
 
 import android.graphics.Bitmap
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,8 +17,10 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -49,6 +55,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -67,24 +75,24 @@ import androidx.compose.ui.unit.toIntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.AlertDialog
-import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import io.github.thecoolestname36.meshnode.R
 import io.github.thecoolestname36.meshnode.map.FieldMap
 import io.github.thecoolestname36.meshnode.map.MapView
-import io.github.thecoolestname36.meshnode.map.Missing
 import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
 import io.github.thecoolestname36.meshnode.map.SavedMaps.Saving
 import io.github.thecoolestname36.meshnode.map.TopoSheet
 import io.github.thecoolestname36.meshnode.map.Viewport
 import io.github.thecoolestname36.meshnode.map.WorldPoint
-import io.github.thecoolestname36.meshnode.map.bestLevel
+import io.github.thecoolestname36.meshnode.map.bestSheet
 import io.github.thecoolestname36.meshnode.map.follow
 import io.github.thecoolestname36.meshnode.map.groupsOf
-import io.github.thecoolestname36.meshnode.map.missingAt
+import io.github.thecoolestname36.meshnode.map.isStillAt
+import io.github.thecoolestname36.meshnode.map.lacksMap
 import io.github.thecoolestname36.meshnode.map.readPicture
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
 import io.github.thecoolestname36.meshnode.map.toLatLng
@@ -139,12 +147,16 @@ fun MapScreen(
     // The view changes with every step of a drag, but these seldom do, and only then is something built anew.
     val hasPlace by remember { derivedStateOf { view.centre != null } }
     val isFollowing by remember { derivedStateOf { view.chosen == null } }
-    val missing by remember(field, sheets) {
+    var turnedDown by rememberSaveable(stateSaver = SheetSaver) { mutableStateOf(null) }
+    val offersMap by remember(field, sheets) {
         derivedStateOf {
             val shown = view.viewport?.takeUnless { field != null && it.centre in field.placement }
-            if (shown == null) Missing.Nothing else sheets.missingAt(shown.centre, shown.bestLevel())
+            shown != null && turnedDown?.let(shown::isStillAt) != true && shown.lacksMap(sheets)
         }
     }
+    // Forgotten as soon as the map shows something else, so that it is offered again after coming back.
+    val hasLeft by remember { derivedStateOf { turnedDown?.let { view.viewport?.isStillAt(it) } == false } }
+    LaunchedEffect(hasLeft) { if (hasLeft) turnedDown = null }
     var asked by rememberSaveable { mutableStateOf(false) }
 
     ScreenScaffold {
@@ -176,16 +188,12 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelSmall, // or the longest would not fit below the round edge of a small watch
                 )
             }
-            if (missing != Missing.Nothing && saving != Saving.Busy) {
-                CompactButton(
-                    onClick = { view.centre?.let(onSaveMap) },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 46.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Look.Black, contentColor = Look.Text),
-                    border = Look.Outline,
-                ) {
-                    // Often a rougher map is there already, and looks blurred from this near.
-                    Text(if (missing == Missing.FinerMap) "Download detailed map" else "Download map")
-                }
+            if (offersMap && saving != Saving.Busy) {
+                MapOffer(
+                    onYes = { view.centre?.let(onSaveMap) },
+                    onNo = { turnedDown = view.viewport?.bestSheet() },
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
+                )
             }
         }
     }
@@ -204,6 +212,29 @@ fun MapScreen(
         },
     )
 }
+
+/** Offers to download a map of what is on the screen: a check mark for yes, and an X that takes the offer away. */
+@Composable
+private fun MapOffer(onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
+        Box(Modifier.matchParentSize().padding(vertical = 4.dp).background(Look.Black, CircleShape).border(Look.Outline, CircleShape))
+        Row(Modifier.pointerInput(Unit) { detectTapGestures { } }, verticalAlignment = Alignment.CenterVertically) {
+            OfferButton(R.drawable.ic_check, "Download map", Look.Node, onYes)
+            Text("Download", color = Look.Text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            OfferButton(R.drawable.ic_close, "Not now", Look.Text, onNo)
+        }
+    }
+}
+
+@Composable
+private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onClick: () -> Unit) =
+    Box(Modifier.size(46.dp, 40.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), says, Modifier.size(20.dp), colour)
+    }
+
+/** Keeps which map was turned down while another page shows. */
+private val SheetSaver = Saver<TopoSheet?, String>(save = { it?.fileName }, restore = TopoSheet::fromFileName)
 
 /** Dots that would cover each other on the map. */
 private data class Group(val dots: List<Dot>) {

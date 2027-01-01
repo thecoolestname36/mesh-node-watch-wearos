@@ -16,6 +16,7 @@ import kotlin.math.roundToInt
 import kotlin.math.tan
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -99,24 +100,35 @@ class TopoSheetTest {
         }
     }
 
+    private fun view(metresAcross: Double, from: LatLng = summit) =
+        from.toWorld().let { Viewport(it, 480 / metresAcross * it.groundScale, Size(480f, 480f)) }
+
     @Test
     fun `a map is missing only where a finer one would show more`() {
-        fun missing(metresAcross: Double, vararg saved: TopoSheet) = summit.toWorld().let {
-            saved.toList().missingAt(it, Viewport(it, 480 / metresAcross * it.groundScale, Size(480f, 480f)).bestLevel())
-        }
-        assertEquals(Missing.Nothing, missing(60_000.0, roughest), "from far away the rough one is all there is to see")
-        assertEquals(Missing.FinerMap, missing(12_000.0, roughest))
-        assertEquals(Missing.Nothing, missing(12_000.0, roughest, rough))
-        assertEquals(Missing.FinerMap, missing(400.0, roughest, rough))
-        assertEquals(Missing.Nothing, missing(400.0, fine))
-        assertEquals(Missing.Map, missing(60_000.0))
+        fun isMissing(metresAcross: Double, vararg saved: TopoSheet) = view(metresAcross).lacksMap(saved.toList())
+        assertFalse(isMissing(60_000.0, roughest), "from far away the rough one is all there is to see")
+        assertTrue(isMissing(12_000.0, roughest))
+        assertFalse(isMissing(12_000.0, roughest, rough))
+        assertTrue(isMissing(400.0, roughest, rough))
+        assertFalse(isMissing(400.0, fine))
+        assertTrue(isMissing(60_000.0))
     }
 
     @Test
     fun `where a download stopped after the finest sheet, the rougher ones are still missing from further away`() {
         assertEquals(emptyList(), drawn(12_000.0, fine), "the fine sheet is too small to be read")
-        val view = summit.toWorld().let { Viewport(it, 480 / 12_000.0 * it.groundScale, Size(480f, 480f)) }
-        assertEquals(Missing.Map, listOf(fine).missingAt(view.centre, view.bestLevel()))
+        assertTrue(view(12_000.0).lacksMap(listOf(fine)))
+    }
+
+    @Test
+    fun `a map that was turned down is offered again only in another area or at another level of detail`() {
+        val turnedDown = view(400.0).bestSheet()
+
+        assertTrue(view(400.0).isStillAt(turnedDown))
+        assertTrue(view(600.0, LatLng(41.3146, -74.0098)).isStillAt(turnedDown), "a few steps away, a little further out")
+        assertFalse(view(400.0, LatLng(41.3126, -74.0668)).isStillAt(turnedDown), "3 miles away")
+        assertFalse(view(12_000.0).isStillAt(turnedDown), "zoomed out")
+        assertFalse(view(400.0).isStillAt(view(12_000.0).bestSheet()), "zoomed in")
     }
 
     @Test

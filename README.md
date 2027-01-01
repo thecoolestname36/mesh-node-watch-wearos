@@ -5,8 +5,8 @@ your radio over Bluetooth and shows where everybody is, on a map that works offl
 phone, server or account is needed.
 
 > **Early version.** Everything described here works in the Wear OS simulator: with Meshtastic's own firmware running on a
-> computer, including pairing over simulated Bluetooth, and with real radios reached over Wi-Fi. It has not run on a real watch
-> yet, so expect rough edges.
+> computer, including pairing over simulated Bluetooth, and with real radios reached over Wi-Fi. On an Android phone it has also been
+> paired with a real radio over Bluetooth. It has not run on a real watch yet, so expect rough edges.
 
 ## What you can do with it
 
@@ -18,8 +18,12 @@ phone, server or account is needed.
 - **Download topographic maps** of where you are, or of where you are going, and use them without internet.
 - **Put your own map on top**, for example the plan of a playing field.
 - **Look up a node**: distance and direction, battery, signal, hops, and when it was last heard.
-- **Read and write messages** in your channels and in private, by typing or by speaking.
+- **Read and write messages** in your channels and in private, by typing or by speaking. React to one with an emoji, or reply to it.
 - **Choose which channels** show up on the map, and how old a position may be.
+- **Use several radios**, one at a time. Each keeps its own messages.
+- **Time a game** with a stopwatch and a timer that show on every page.
+
+If you know the official Meshtastic app, you know your way around: the pages have the same names, icons and order.
 
 ## What you need
 
@@ -47,7 +51,7 @@ phone, server or account is needed.
 
 ## Getting started
 
-1. **Disconnect your phone from the radio.** A radio talks to one app at a time.
+1. **Disconnect your phone from the radio.** A radio talks to one device at a time.
 2. **Open Mesh Node** and allow it to use Bluetooth.
 3. **Pick your radio** and type the PIN that its screen shows. A radio without a screen has a fixed PIN, 123456 unless you changed
    it. You do this only once.
@@ -103,6 +107,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 
 ## Good to know
 
+- **Your radio tells the app where you are.** While it has no GPS signal, for example indoors, the map shows where it was last.
 - **Messages reach only one app.** What your watch receives does not show up on your phone, and the other way around.
 - **What you type on the radio itself** shows on the watch too, when you write to a channel. Direct messages do not: the radio
   hands them over encrypted.
@@ -116,7 +121,7 @@ Tap one of the last three to send it again. The app never does that by itself.
   bit by bit. "Request user info" on the page of a node asks it for its name and key and tells it yours. Not every node answers, and
   asking again soon makes an answer less likely.
 - **Topographic maps cover the United States only.**
-- The watch keeps the last 200 messages.
+- The watch keeps the last 200 messages of each radio.
 
 ## When something does not work
 
@@ -124,7 +129,8 @@ Tap one of the last three to send it again. The app never does that by itself.
 | --- | --- |
 | Your radio is not in the list | Check that its Bluetooth is on, and that no phone or other app is connected to it. Some radios switch Bluetooth off when they use Wi-Fi. |
 | Pairing fails | The PIN has to be typed within 30 seconds. Try again: many radios show a new PIN each time. |
-| It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. A radio that was reset has forgotten your watch: remove it in the watch's own Bluetooth settings, open Mesh Node again, and type the PIN. |
+| The menu button stays orange | The app is still trying to connect. Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. A radio that was reset has forgotten your watch: remove it in the watch's own Bluetooth settings, then add it again under "Connect", "Add radio", and type the PIN. |
+| The menu button is red | There is no connection. Look under "Connect" whether you disconnected the radio there. |
 | Your own dot is missing, and the map says "No GPS position" | The radio has no GPS signal yet, or no GPS. Without a signal the map shows where the radio was last, with the age of that place, as soon as the app has seen it once. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
 | Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Settings", "Positions from". Or their channel is switched off there. |
@@ -133,8 +139,9 @@ Tap one of the last three to send it again. The app never does that by itself.
 
 ## Privacy
 
-Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write, and your
-name and key when you press "Request user info". It uses the internet for one thing: when you download a map, the server of the U.S.
+Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write, the emojis
+that you give, and your name and key when you press "Request user info". The watch keeps the messages, and the last place of your
+radio, until you remove that radio under "Connect". It uses the internet for one thing: when you download a map, the server of the U.S.
 Geological Survey learns roughly which area you asked for. The app does not ask for your location or your microphone.
 
 ## Your own map
@@ -166,6 +173,10 @@ sdk.dir=/home/you/Android/Sdk
 ./gradlew assembleDebug       # the same for the simulator: slower, but it can reach a radio over Wi-Fi
 ./gradlew testDebugUnitTest   # runs the automatic tests
 ```
+
+**On an Android phone** you can try the app too, with a real radio over Bluetooth. Install it in the same way. It is made for a small
+round screen, so it looks odd there, and "Write" and "Reply" do nothing, because they open the text input of a watch. Disconnect the
+radio in the official app first: on one phone both apps would share the connection, and each would miss what the other one gets.
 
 **In the Wear OS simulator** you cannot reach a real radio over Bluetooth. For that the debug build has a second entry in the app
 list, "Mesh Node (network)", which reaches a radio over Wi-Fi. Name the radio in `local.properties`:

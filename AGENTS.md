@@ -4,8 +4,9 @@ Guidance for coding agents that work in this repository. [README.md](README.md) 
 
 ## What this is
 
-Mesh Node is a Wear OS app: a watch interface for one Meshtastic radio, reached over Bluetooth without a phone, a server or an
-account. It shows the nodes on a map, lists nodes and channels, and reads and writes messages. Kotlin, Jetpack Compose for
+Mesh Node is a Wear OS app: a watch interface for a Meshtastic radio, reached over Bluetooth without a phone, a server or an
+account. Several radios can be added, and one is in use at a time. It shows the nodes on a map, lists nodes and channels, and reads
+and writes messages. Kotlin, Jetpack Compose for
 Wear OS, one Gradle module, no dependency injection, no database, no background service.
 
 **Keep it as simple as possible.** Where the official Android app has solved something, do what it does.
@@ -17,11 +18,11 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | Folder | What is in it |
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
-| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
+| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (the texts of one radio and their file), `Thread` (which message a reply or a reaction belongs to), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
-| `settings/` | `Settings`: the chosen radio, whether the user disconnected it, what belongs to each radio, and how old a position may be, in SharedPreferences |
+| `settings/` | `Settings`: the radios that were added, the one in use, whether the user disconnected it, what belongs to each (name, channel switches, last place), and how old a position may be, in SharedPreferences |
 | `time/` | `Clocks`: the stopwatch and the timer, as the moment when they were started, so nothing has to run |
-| `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Menu` (the button over every page, and the pages), `Format` for text, `Look` for every colour |
+| `ui/` | One file for each screen, `MeshNodeApp` with the navigation and `Talk` (all that the app has of one radio), `Menu` (the button over every page, the pages, and the overlay that both menus use), `ClockLabel` and `ClockMenu` (the clock, the stopwatch and the timer), `Confirm` (the yes of every question), `Format` for text, `Look` for every colour |
 
 - `app/src/debug`: `NetworkActivity`, the same app over TCP instead of Bluetooth, for the simulator. Nothing else belongs there.
 - `app/src/test`: automatic tests that run without a device.
@@ -33,14 +34,14 @@ watch may share its own GPS from the background.
 ## Rules that must hold
 
 **The mesh**
-- Nothing goes onto the mesh unless the user pressed send for exactly that text, pressed an emoji on the page of exactly that message, or "Request user info" for exactly that node. Only
-  `Radio.send` and `Radio.requestUserInfo` may do it. No repeats, no automatic answers, no position, no other request to another
-  node. The request is what the official app does, and no more: no lock, no reminder, nothing by itself. Asking the radio itself for its node list is fine: that stays
-  between the app and the radio.
+- Nothing goes onto the mesh unless the user pressed send for exactly that text, an emoji on the page of exactly that message, or
+  "Request user info" for exactly that node. Only `Radio.send` and `Radio.requestUserInfo` may do it. No repeats, no automatic answers,
+  no position, no other request to another node. The request is what the official app does, and no more: no lock, no reminder, nothing
+  by itself. Asking the radio itself for its node list is fine: that stays between the app and the radio.
 - A direct message goes out with `sendDirectMessageEncrypted`, or as an answer with `sendPrivateAnswer`, which makes the same packet. Both
   mark it as private, so that a radio without the receiver's key refuses it.
 - Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
-  everybody can read it.
+  everybody can read it. Only an emoji goes out at once, as in the official app, and the same one is not sent twice to a message.
 - Replies and reactions are those of the official app, on the air and on the screen (`Thread.kt`): a reaction is no message of its own, a
   reply shows what it answers, and what belongs to a message that is not here, or to two with the same number, is not guessed.
 - "Delivered to recipient" needs the receiver's own confirmation. A repeated packet proves only "Delivered to mesh" on a channel, and
@@ -50,7 +51,8 @@ watch may share its own GPS from the background.
 **Privacy**
 - Never show, log or store a channel's key. Never log names, texts, places, the PIN or the address of the radio.
 - The internet is used by `SavedMaps` only, and only after the user asked for a map.
-- No location permission and no microphone permission. The own place comes from the radio's GPS.
+- No location permission and no microphone permission. The own place comes from the radio's GPS. Its last one is kept for each radio, and
+  goes when the radio is removed, like its messages.
 - The repository is public: no real node names, positions, addresses, keys or private maps, not in tests or commit
   messages either. Look at the whole diff for them before a commit.
 
@@ -58,8 +60,8 @@ watch may share its own GPS from the background.
 - Connected only while the app can be seen, or while the input of the watch covers it (three minutes at most).
 - Never connected after the user pressed "Disconnect", also after a new start, until the user presses "Connect" or picks a radio: a phone
   may be using the radio.
-- The menu button tells on every page whether there is a connection, by colour and by shape. It is at the foot, where the time is not. Nothing may cover it but the list of radios
-  and the pad for the PIN.
+- The menu button tells on every page whether there is a connection, by colour and by shape. It is at the foot, where the time is not.
+  Only what asks for something may cover it: a question, the page of a message, and adding a radio with the pad for its PIN.
 - Each radio has its own messages, channel switches and mesh (`Talk`). Nothing of one shows with another, and nothing is sent by another.
 
 **Name and licence**
@@ -75,8 +77,8 @@ watch may share its own GPS from the background.
 ./gradlew testDebugUnitTest --tests '*RadioTest*' --console=plain -q
 ```
 
-Run all three before a commit. `assembleRelease` makes the shrunk build for a watch, signed with the debug key of the computer. The one lint warning that is accepted is `DataExtractionRules`; `NewerVersionAvailable` is a
-hint. JDK 21, not a runtime only: a missing compiler shows as "does not provide the required capabilities". `local.properties`
+Run all three before a commit. `assembleRelease` makes the shrunk build for a watch, signed with the debug key of the computer. The one
+lint warning that is accepted is `DataExtractionRules`; `NewerVersionAvailable` is a hint. JDK 21, not a runtime only: a missing compiler shows as "does not provide the required capabilities". `local.properties`
 needs `sdk.dir`; `map.file` and `radio.host` are optional, see README.md.
 
 ## Releasing
@@ -101,7 +103,12 @@ Tests have names that say what must be true. These guard the rules above, so do 
   `a direct message that its receiver could not read does not look as if it had arrived`, `sent means that the radio said so`,
   `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`,
   `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
-- `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`
+- `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`,
+  `the messages of an earlier version, which knew no replies, are still there`
+- `ThreadTest`: `when two messages have the same number nobody knows which one is meant`
+- `SettingsTest`: `a radio that the user disconnected stays so after a new start, until the user connects`,
+  `each radio keeps its own channels, and what is about the map is for all`
+- `MenuTest`: `the pages are those of the official app, in its order`
 - `PlacementTest`, `TopoSheetTest`: positions are checked against the official app's formula and against the numbering of web
   map tiles, not against our own code
 
@@ -129,11 +136,18 @@ In the simulator:
   about 8 GB of free memory, so stop Gradle's daemons first (`./gradlew --stop`). Ask before starting a simulated phone.
 - Look at a changed screen with made-up nodes, and let the maintainer choose from a picture. Never take one of a real mesh.
 
-Say what was tested where: automatic test, simulator, real radio or real watch. No version has run on a real watch yet.
+On an Android phone the release build runs too, which is the only way to try a real radio over Bluetooth without a watch:
+- A phone lacks the text input of Wear OS, so "Write" does nothing. `~/mesh-node-test/phone-input` is a small app that stands in for it.
+- Two apps on one phone share one Bluetooth link to the radio, and each packet reaches only one of them. Disconnect the official app first.
+- The layout is for a round watch. Only keep it clear of the bars of the phone, and do nothing else for phones.
+
+Say what was tested where: automatic test, simulator, phone, real radio or real watch. No version has run on a real watch yet. On a phone,
+pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 
 ## Traps
 
 **Radio and SDK**
+- A radio without a GPS signal says nothing about its own place, or 0,0. `Mesh.ownFix` is therefore kept over a new start.
 - A radio tells an app about its own GPS only when it also tells the mesh. `Radio` therefore asks for the node list every ten
   seconds; the list starts with the radio's own latest position.
 - When 32 packets wait in a radio (firmware 2.7.26 over TCP, after some 17 minutes without an app), it sends its settings and
@@ -170,14 +184,17 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
   1/100 as the protobuf says, and is where a node moves, not where it looks. Without speed a GPS makes it up.
 - Only a live position packet says on which channel it came. Firmware 2.8 replays stored ones after connecting: received over
   LoRa, but without `rx_rssi`.
-- Values that the navigation gets when it is built stay as they were. Screens must read state inside `composable { }`.
+- Values that the navigation gets when it is built stay as they were. Screens must read state inside `composable { }`. That goes for
+  `talk` above all: with an old one a text would go to the radio that was in use before.
+- A row with `transformedHeight` but without a `SurfaceTransformation` gets less room near the edge and does not get smaller itself, so it
+  lies over the next one. The bubbles of a chat have neither.
 - `MapView.viewport` changes with every step of a drag. Read it while drawing or in a `derivedStateOf` whose result seldom changes; one
   that others are derived from needs `structuralEqualityPolicy()`, or it passes on equal results too.
 
 **Android**
 - Android cuts the network, but not Bluetooth, of an app that another screen covers. Over TCP the connection drops while writing.
-- The window closes on a swipe to the right, and sometimes takes a drag of the map for one (8 of 60 on Wear OS 6). `FieldView`
-  therefore claims every touch at its start. Do not turn `windowSwipeToDismiss` off instead: swiping back then fails everywhere.
+- The window closes on a swipe to the right, and sometimes takes a drag of the map for one (8 of 60 on Wear OS 6). `claimTouches`
+  therefore takes every touch from its start, for the map and for the menus. Do not turn `windowSwipeToDismiss` off instead: swiping back then fails everywhere.
 - Pairing: the receiver for the PIN has to be registered before `createBond()`. A radio waits 30 seconds for the PIN.
 - The watch can ask for the PIN with a dialog of its own: when the app connects to a radio that is no longer paired, and perhaps on
   Android 16, which no longer promises that our receiver comes first. It pairs just as well.
@@ -201,8 +218,10 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - British spelling in code (`centre`, `colour`). About 140 characters a line at most.
 - Texts on the screen are short, in sentence case, and say what the user can do.
 - Distances in feet, and in miles from one mile on.
-- The clock is always in the middle at the top, a button like the one for the menu, with a stopwatch and a timer side by side below it. A timer that is done flashes there, and
-  does nothing else: no sound, no vibration, no alert while the app is closed. The maintainer chose so.
+- The clock is always in the middle at the top, a button like the one for the menu, with a stopwatch and a timer side by side below it.
+  They do not change their width with each second. A timer that is done flashes there, and does nothing else: no sound, no vibration,
+  no alert while the app is closed. The maintainer chose so.
+- A menu opens with the current page in the middle, as far as the list allows, and fades where it goes on.
 - Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
   of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are
   green; the own dot is blue. Tried and turned down: pink, yellow or gold, brown nodes, green groups, and a bar in two halves

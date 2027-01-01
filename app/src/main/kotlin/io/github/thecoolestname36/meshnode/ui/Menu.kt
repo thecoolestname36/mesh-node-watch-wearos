@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -147,10 +148,38 @@ private fun Count(count: Int, modifier: Modifier = Modifier) = Text(
 /** The pages, over the [current] one, which stays to be seen below. */
 @Composable
 fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose: () -> Unit) {
+    // Three rows fit, so for the last two it opens at its end.
+    Overlay(rememberScrollState(if (current > Page.Map) Int.MAX_VALUE else 0), onClose) {
+        Page.entries.forEach { page ->
+            val isCurrent = page == current
+            val isLink = page == Page.Connect
+            val ink = if (isCurrent) Look.Colours.onPrimary else Look.Text
+            Button(
+                onClick = { onPick(page) },
+                modifier = Modifier.fillMaxWidth().semantics { selected = isCurrent },
+                colors = ButtonDefaults.buttonColors(containerColor = if (isCurrent) Look.Node else Look.Black, contentColor = ink),
+                border = if (isCurrent) null else Look.Outline,
+                icon = {
+                    Icon(
+                        painterResource(if (isLink) link.icon else page.icon),
+                        if (isLink) linkText(link) else null,
+                        Modifier.size(20.dp),
+                        if (isLink && !isCurrent) link.colour else ink,
+                    )
+                },
+            ) {
+                Text(page.label, Modifier.weight(1f))
+                if (page == Page.Messages && unread > 0) Count(unread)
+            }
+        }
+    }
+}
+
+/** Rows over the page, between the time and the X. A swipe to the right, or a tap next to them, closes it. */
+@Composable
+internal fun Overlay(scroll: ScrollState, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onClose)
     val close by rememberUpdatedState(onClose)
-    // Three rows fit, so for the last two it opens at its end.
-    val scroll = rememberScrollState(if (current > Page.Map) Int.MAX_VALUE else 0)
     val focus = remember { FocusRequester() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f)).claimTouches()
@@ -166,30 +195,8 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
                 .padding(start = 30.dp, end = 30.dp, top = 2.dp, bottom = 47.dp), // the last row ends above the X
             verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Page.entries.forEach { page ->
-                val isCurrent = page == current
-                val isLink = page == Page.Connect
-                val ink = if (isCurrent) Look.Colours.onPrimary else Look.Text
-                Button(
-                    onClick = { onPick(page) },
-                    modifier = Modifier.fillMaxWidth().semantics { selected = isCurrent },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (isCurrent) Look.Node else Look.Black, contentColor = ink),
-                    border = if (isCurrent) null else Look.Outline,
-                    icon = {
-                        Icon(
-                            painterResource(if (isLink) link.icon else page.icon),
-                            if (isLink) linkText(link) else null,
-                            Modifier.size(20.dp),
-                            if (isLink && !isCurrent) link.colour else ink,
-                        )
-                    },
-                ) {
-                    Text(page.label, Modifier.weight(1f))
-                    if (page == Page.Messages && unread > 0) Count(unread)
-                }
-            }
-        }
+            content = content,
+        )
     }
 }
 

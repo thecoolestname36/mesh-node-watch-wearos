@@ -20,6 +20,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
 | `settings/` | `Settings`: the chosen radio, whether the user disconnected it, what belongs to each radio, and how old a position may be, in SharedPreferences |
+| `time/` | `Clocks`: the stopwatch and the timer, as the moment when they were started, so nothing has to run |
 | `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Menu` (the button over every page, and the pages), `Format` for text, `Look` for every colour |
 
 - `app/src/debug`: `NetworkActivity`, the same app over TCP instead of Bluetooth, for the simulator. Nothing else belongs there.
@@ -200,6 +201,8 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - British spelling in code (`centre`, `colour`). About 140 characters a line at most.
 - Texts on the screen are short, in sentence case, and say what the user can do.
 - Distances in feet, and in miles from one mile on.
+- The clock is always in the middle at the top, a stopwatch to its left, a timer to its right. A timer that is done flashes there, and
+  does nothing else: no sound, no vibration, no alert while the app is closed. The maintainer chose so.
 - Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
   of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are
   green; the own dot is blue. Tried and turned down: pink, yellow or gold, brown nodes, green groups, and a bar in two halves

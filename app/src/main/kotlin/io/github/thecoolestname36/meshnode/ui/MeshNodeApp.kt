@@ -3,6 +3,10 @@ package io.github.thecoolestname36.meshnode.ui
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +49,7 @@ import io.github.thecoolestname36.meshnode.radio.canRepeat
 import io.github.thecoolestname36.meshnode.radio.ownReaction
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
+import io.github.thecoolestname36.meshnode.time.Clocks
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -60,6 +65,7 @@ fun MeshNodeApp(
     current: StateFlow<Talk>,
     onWriting: (Boolean) -> Unit,
     settings: Settings,
+    clocks: Clocks,
     /** Null when the radio is not reached over Bluetooth. */
     bluetooth: Bluetooth?,
     onChoose: (ChosenRadio) -> Unit,
@@ -95,14 +101,25 @@ fun MeshNodeApp(
         val screen by screens.currentBackStackEntryAsState()
         val route = screen?.destination?.route
         var isMenuOpen by rememberSaveable { mutableStateOf(false) }
+        var isClockOpen by rememberSaveable { mutableStateOf(false) }
+        val stopwatch by clocks.stopwatch.collectAsStateWithLifecycle()
+        val timer by clocks.timer.collectAsStateWithLifecycle()
+        val clock = @Composable {
+            // An open menu needs the room of the others.
+            val isAlone = isMenuOpen || isClockOpen
+            ClockLabel(stopwatch.takeUnless { isAlone }, timer.takeUnless { isAlone }) {
+                isMenuOpen = false
+                isClockOpen = !isClockOpen
+            }
+        }
         // A watch has no bars. On a phone, where the app can be tried, the menu button would lie on the one for the home screen.
-        AppScaffold(Modifier.background(Look.Black).systemBarsPadding()) {
+        AppScaffold(Modifier.background(Look.Black).systemBarsPadding(), timeText = clock) {
             // Nothing works without a radio, so that comes first.
             LaunchedEffect(Unit) {
                 // Android may build the app anew while this screen is open. It must not come twice then.
                 if (bluetooth != null && (radios.isEmpty() || !bluetooth.isAllowed())) screens.navigate("add") { launchSingleTop = true }
             }
-            SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen)) {
+            SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen && !isClockOpen)) {
                 val openNode = { num: Int -> screens.navigate("node/$num") }
                 composable(Page.Map.route) {
                     MapScreen(
@@ -220,9 +237,20 @@ fun MeshNodeApp(
                     onClose = { isMenuOpen = false },
                 )
             }
+            // It comes down from the clock.
+            AnimatedVisibility(isClockOpen, enter = fadeIn() + expandVertically(expandFrom = Alignment.Top), exit = fadeOut()) {
+                ClockMenu(stopwatch, timer, clocks::setStopwatch, clocks::setTimer, onClose = { isClockOpen = false })
+            }
             if (route != "add") { // the pad for the PIN needs the whole screen
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    MenuButton(mesh.link, unread, isMenuOpen, onClick = { isMenuOpen = !isMenuOpen })
+                    MenuButton(
+                        mesh.link, unread,
+                        isOpen = isMenuOpen || isClockOpen,
+                        onClick = {
+                            isMenuOpen = !isMenuOpen && !isClockOpen
+                            isClockOpen = false
+                        },
+                    )
                 }
             }
         }

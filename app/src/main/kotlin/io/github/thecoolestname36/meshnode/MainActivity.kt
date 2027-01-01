@@ -15,6 +15,7 @@ import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
+import io.github.thecoolestname36.meshnode.time.Clocks
 import io.github.thecoolestname36.meshnode.ui.MapState
 import io.github.thecoolestname36.meshnode.ui.MeshNodeApp
 import io.github.thecoolestname36.meshnode.ui.Talk
@@ -89,9 +90,10 @@ open class MainActivity : ComponentActivity() {
             messagesOf(address).delete()
             Unit
         }
+        val clocks = Clocks(getSharedPreferences("clocks", MODE_PRIVATE))
         val maps = SavedMaps(File(filesDir, "maps"))
         val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
-        setContent { MeshNodeApp(map, maps, saveMap, current, { isWriting.value = it }, settings, bluetooth, choose, remove) }
+        setContent { MeshNodeApp(map, maps, saveMap, current, { isWriting.value = it }, settings, clocks, bluetooth, choose, remove) }
     }
 
     /** Each radio has its own messages, as in the official app: another one does not know who or what the chats of this one are. */

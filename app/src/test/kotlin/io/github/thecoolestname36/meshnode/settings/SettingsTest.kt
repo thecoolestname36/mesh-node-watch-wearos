@@ -79,17 +79,17 @@ class SettingsTest {
         file += mapOf("radioAddress" to "01", "radioName" to "One")
         assertEquals(one to listOf(one), settings().radio.value to settings().radios.value)
     }
+}
 
-    /** Only what the app uses of it. */
-    private fun inMemory(content: MutableMap<String, Any?>): SharedPreferences {
-        fun <T> made(type: Class<T>, call: (self: Any, name: String, args: Array<Any?>) -> Any?): T = type.cast(
-            Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args -> call(self, method.name, args ?: emptyArray()) },
-        )
-        val editor = made(SharedPreferences.Editor::class.java) { self, name, args ->
-            if (name.startsWith("put")) content[args[0] as String] = args[1]
-            if (name == "remove") content.remove(args[0])
-            if (name == "apply") null else self
-        }
-        return made(SharedPreferences::class.java) { _, name, args -> if (name == "edit") editor else content[args[0]] ?: args[1] }
+/** What the app keeps, without Android: only what it uses of that. */
+internal fun inMemory(content: MutableMap<String, Any?>): SharedPreferences {
+    fun <T> made(type: Class<T>, call: (self: Any, name: String, args: Array<Any?>) -> Any?): T = type.cast(
+        Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { self, method, args -> call(self, method.name, args ?: emptyArray()) },
+    )
+    val editor = made(SharedPreferences.Editor::class.java) { self, name, args ->
+        if (name.startsWith("put")) content[args[0] as String] = args[1]
+        if (name == "remove") content.remove(args[0])
+        if (name == "apply") null else self
     }
+    return made(SharedPreferences::class.java) { _, name, args -> if (name == "edit") editor else content[args[0]] ?: args[1] }
 }

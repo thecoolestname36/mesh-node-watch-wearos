@@ -31,7 +31,11 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString.Companion.encodeUtf8
+import org.meshtastic.proto.Data
 import org.meshtastic.proto.FromRadio
+import org.meshtastic.proto.MeshPacket
+import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.QueueStatus
 import org.meshtastic.proto.Routing
 import org.meshtastic.sdk.AdminResult
@@ -89,10 +93,13 @@ class Radio(
      * Sends [text] once, to a whole channel or to one node. What becomes of it shows in [Messages].
      *
      * A direct message is encrypted for its receiver. A radio that does not know the key of that node refuses to send it.
+     *
+     * @param replyTo the number of the message that it answers, or 0
+     * @param isReaction whether it is only an emoji, given to that message
      */
-    fun send(chat: Chat, text: String) {
+    fun send(chat: Chat, text: String, replyTo: Int = 0, isReaction: Boolean = false) {
         fun add(id: Int, delivery: Delivery) = messages.add(
-            Message(id, chat, from = state.value.ownNum ?: 0, text, time = secondsSince1970(), delivery, isRead = true),
+            Message(id, chat, from = state.value.ownNum ?: 0, text, time = secondsSince1970(), delivery, isRead = true, replyTo, isReaction),
         )
         val (client, scope) = open ?: (null to null)
         if (client == null || scope?.isActive != true) {
@@ -104,7 +111,9 @@ class Radio(
             var handle: MessageHandle? = null
             try {
                 handle = when (chat) {
-                    is Chat.InChannel -> client.sendText(text, channel = ChannelIndex(chat.index))
+                    is Chat.InChannel if isReaction -> client.sendReaction(text, channel = ChannelIndex(chat.index), replyId = replyTo)
+                    is Chat.InChannel -> client.sendText(text, channel = ChannelIndex(chat.index), replyId = replyTo)
+                    is Chat.With if replyTo != 0 -> client.sendPrivateAnswer(chat.node, text, replyTo, isReaction)
                     is Chat.With -> client.sendDirectMessageEncrypted(NodeId(chat.node), text)
                 }
             } catch (_: MeshtasticException) {
@@ -293,6 +302,29 @@ class Radio(
      * the radio passes on no messages, and firmware 2.8 tells the places of the others only after it, from the start each time.
      */
     private fun restAfter(took: Duration): Duration = (took * 3).coerceIn(refreshEvery, maxOf(refreshEvery, 1.minutes))
+}
+
+/**
+ * The same packet as `sendDirectMessageEncrypted` makes, which cannot say what is answered. Marked as private, a radio that does not
+ * know the key of the receiver refuses it, and never sends it for others to read.
+ */
+private suspend fun RadioClient.sendPrivateAnswer(to: Int, text: String, answered: Int, isOnlyEmoji: Boolean): MessageHandle {
+    val key = nodeSnapshot()[NodeId(to)]?.user?.public_key
+    return send(
+        MeshPacket.Builder().also { packet ->
+            packet.to = to
+            packet.channel = 0
+            packet.want_ack = true
+            packet.pki_encrypted = true
+            if (key != null) packet.public_key = key
+            packet.decoded = Data.Builder().also { data ->
+                data.portnum = PortNum.TEXT_MESSAGE_APP
+                data.payload = text.encodeUtf8()
+                data.reply_id = answered
+                data.emoji = if (isOnlyEmoji) 1 else 0
+            }.build()
+        }.build(),
+    )
 }
 
 /**

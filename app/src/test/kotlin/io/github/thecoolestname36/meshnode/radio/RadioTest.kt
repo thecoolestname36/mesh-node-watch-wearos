@@ -389,6 +389,32 @@ class RadioTest {
     }
 
     @Test
+    fun `replies and reactions say which message they are for, and those to one node are private`() = runBlocking {
+        withTimeout(20.seconds) {
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            val sendings = listOf(Chat.InChannel(1), Chat.With(9)).flatMap { chat -> listOf(false, true).map { chat to it } }
+            sendings.forEachIndexed { done, (chat, isReaction) ->
+                radio.send(chat, "\uD83D\uDC4D", replyTo = 55, isReaction = isReaction)
+                while (texts().size == done) delay(20)
+                val packet = texts().last()
+                assertEquals(55 to if (isReaction) 1 else 0, packet.decoded?.let { it.reply_id to it.emoji })
+                assertEquals("\uD83D\uDC4D", packet.decoded?.payload?.utf8())
+                if (chat is Chat.With) {
+                    assertEquals(9 to 0, packet.to to packet.channel)
+                    assertTrue(packet.pki_encrypted && packet.want_ack, "the radio must not send it for everybody to read")
+                } else {
+                    assertEquals(NodeId.BROADCAST.raw to 1, packet.to to packet.channel)
+                }
+            }
+            messages.list.first { all -> all.size == 4 && all.all { it.delivery == Delivery.Sent } }
+            assertEquals(sendings.map { it.second }, messages.list.value.map { it.isReaction })
+            assertEquals(listOf(55, 55, 55, 55), messages.list.value.map { it.replyTo })
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun `a direct message is private, and counts as delivered only when its receiver says so`() = runBlocking {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }

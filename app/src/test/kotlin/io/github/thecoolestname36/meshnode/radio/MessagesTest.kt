@@ -12,6 +12,7 @@ import org.meshtastic.proto.Data
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.NodeId
+import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -51,6 +52,8 @@ class MessagesTest {
             message(1, text = "Two\nlines and a \uD83D\uDC3B"),
             message(2, Chat.InChannel(3)).copy(isRead = true),
             message(3, Chat.With(-5), text = ""),
+            message(4, text = "\uD83D\uDC4D").copy(replyTo = 1, isReaction = true, isRead = true),
+            message(5).copy(replyTo = -7),
         )
 
         assertEquals(messages.toList(), keptAndRead(*messages))
@@ -70,9 +73,36 @@ class MessagesTest {
         file.writeText("something else entirely")
         assertEquals(emptyList(), Messages(file).list.value)
         listOf(Int.MAX_VALUE, -1, 201).forEach { count -> // today's format, and then nonsense
-            file.writeBytes(ByteBuffer.allocate(8).putInt(2).putInt(count).array())
+            file.writeBytes(ByteBuffer.allocate(8).putInt(3).putInt(count).array())
             assertEquals(emptyList(), Messages(file).list.value)
         }
+    }
+
+    @Test
+    fun `the messages of an earlier version, which knew no replies, are still there`() {
+        DataOutputStream(file.outputStream()).use {
+            it.writeInt(2)
+            it.writeInt(1)
+            it.writeInt(7)
+            it.writeBoolean(false)
+            it.writeInt(3)
+            it.writeInt(5)
+            it.writeUTF("Hi")
+            it.writeInt(50)
+            it.writeUTF("Received")
+            it.writeBoolean(true)
+        }
+        assertEquals(listOf(Message(7, Chat.InChannel(3), from = 5, "Hi", time = 50, isRead = true)), Messages(file).list.value)
+    }
+
+    @Test
+    fun `a reaction is news only when it is for a message of ours`() {
+        val store = Messages(file)
+        fun reaction(id: Int, to: Int) = message(id, text = "\uD83D\uDC4D").copy(replyTo = to, isReaction = true)
+        listOf(message(1).copy(isRead = true), message(2, delivery = Delivery.Heard).copy(isRead = true), reaction(3, to = 1), reaction(4, to = 2))
+            .forEach(store::add)
+
+        assertEquals(listOf(4), store.list.value.filter { !it.isRead }.map { it.id })
     }
 
     @Test
@@ -136,7 +166,9 @@ class MessagesTest {
     fun `texts of others go to their channel, or to their writer when they are for us alone`() {
         assertEquals(Message(1, Chat.InChannel(2), from = 9, "Hi", time = 50), packet().textMessage(ownNum = 7, now = 50))
         assertEquals(Message(1, Chat.With(9), from = 9, "Hi", time = 50), packet(to = 7).textMessage(ownNum = 7, now = 50))
-        assertEquals("Reacted Hi", packet(emoji = 1).textMessage(ownNum = 7, now = 50)?.text)
+        assertEquals(Message(1, Chat.InChannel(2), from = 9, "Hi", 50, replyTo = 5), packet(replyTo = 5).textMessage(ownNum = 7, now = 50))
+        assertEquals(true, packet(emoji = 1, replyTo = 5).textMessage(ownNum = 7, now = 50)?.isReaction)
+        assertEquals(false, packet(emoji = 1).textMessage(ownNum = 7, now = 50)?.isReaction, "to nothing, so it is a text")
         assertNull(packet(to = 8).textMessage(ownNum = 7, now = 50), "for somebody else")
         assertNull(packet(port = PortNum.POSITION_APP).textMessage(ownNum = 7, now = 50))
     }
@@ -156,7 +188,7 @@ class MessagesTest {
         assertEquals("a" + "\uD83D\uDC3B".repeat(49), fitMessage("a" + "\uD83D\uDC3B".repeat(60)))
     }
 
-    private fun packet(from: Int = 9, to: Int = NodeId.BROADCAST.raw, port: PortNum = PortNum.TEXT_MESSAGE_APP, emoji: Int = 0) =
+    private fun packet(from: Int = 9, to: Int = NodeId.BROADCAST.raw, port: PortNum = PortNum.TEXT_MESSAGE_APP, emoji: Int = 0, replyTo: Int = 0) =
         MeshPacket.Builder().also {
             it.id = 1
             it.from = from
@@ -166,6 +198,7 @@ class MessagesTest {
                 data.portnum = port
                 data.payload = "Hi".encodeUtf8()
                 data.emoji = emoji
+                data.reply_id = replyTo
             }.build()
         }.build()
 }

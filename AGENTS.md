@@ -32,13 +32,16 @@ watch may share its own GPS from the background.
 ## Rules that must hold
 
 **The mesh**
-- Nothing goes onto the mesh unless the user pressed send for exactly that text, or "Request user info" for exactly that node. Only
+- Nothing goes onto the mesh unless the user pressed send for exactly that text, pressed an emoji on the page of exactly that message, or "Request user info" for exactly that node. Only
   `Radio.send` and `Radio.requestUserInfo` may do it. No repeats, no automatic answers, no position, no other request to another
   node. The request is what the official app does, and no more: no lock, no reminder, nothing by itself. Asking the radio itself for its node list is fine: that stays
   between the app and the radio.
-- A direct message goes out with `sendDirectMessageEncrypted` only, so that a radio without the receiver's key refuses it.
+- A direct message goes out with `sendDirectMessageEncrypted`, or as an answer with `sendPrivateAnswer`, which makes the same packet. Both
+  mark it as private, so that a radio without the receiver's key refuses it.
 - Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
   everybody can read it.
+- Replies and reactions are those of the official app, on the air and on the screen (`Thread.kt`): a reaction is no message of its own, a
+  reply shows what it answers, and what belongs to a message that is not here, or to two with the same number, is not guessed.
 - "Delivered to recipient" needs the receiver's own confirmation. A repeated packet proves only "Delivered to mesh" on a channel, and
   "Relayed, not confirmed by recipient" for a direct message: the official app's words. "Sent" needs the radio's own
   receipt. "Not sent" is only for what surely did not go out: when in doubt it is "Not confirmed".
@@ -93,6 +96,7 @@ Tests have names that say what must be true. These guard the rules above, so do 
 - `RadioTest`: `nothing is sent onto the mesh by itself`, `asking for the name of a node goes out once, to that node, and only when
   the user says so`, `without a connection a text is not sent, also not later`,
   `a direct message is private, and counts as delivered only when its receiver says so`,
+  `replies and reactions say which message they are for, and those to one node are private`,
   `a direct message that its receiver could not read does not look as if it had arrived`, `sent means that the radio said so`,
   `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`,
   `no message is equal to the one before it, because a radio drops such a one over Bluetooth`
@@ -140,6 +144,7 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - `RadioClient.connect()` can end by being cancelled, without an error. Whichever way it ends, the loop has to go on.
 - A radio hands the app a copy of what is typed on the radio itself (canned messages, `ccToPhone` in the firmware), after encrypting
   it. It can decrypt a channel's again, but not a direct message, which therefore never shows.
+- A radio takes one text in two seconds from an app, and refuses what comes sooner with `RATE_LIMIT_EXCEEDED`. Reactions are texts too.
 - `SendState.Sent` comes as soon as the SDK has written a message. Whether the radio took it says `queue_status` in `fromRadio`.
 - After a repeated packet the SDK is done with a direct message and no longer tells that its receiver refused it. That, too, comes
   as a `MeshEvent.RoutingReport`.

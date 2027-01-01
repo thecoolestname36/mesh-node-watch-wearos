@@ -70,6 +70,8 @@ the place, zoom in and press "Download map" or "Download detailed map".
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
 | Read about a node | Tap its dot, or pick it under "Nodes" |
 | Write in a channel | "Messages", pick the channel, "Write" |
+| React to a message, or reply to it | Tap it, then an emoji or "Reply". An emoji goes out at once, and cannot be taken back |
+| See who reacted | Tap the message: the names are below "Reply" |
 | Write to one person | Open the node, "Direct messages", "Write" |
 | See who is behind a bubble with a number | Tap it: the map moves closer |
 | See who else is at one spot | A number next to a name counts the nodes within about 16 ft. Tap the dot for all of them |

@@ -30,6 +30,10 @@ data class Message(
     val time: Int,
     val delivery: Delivery = Delivery.Received,
     val isRead: Boolean = false,
+    /** The [id] of the message in the same chat that this one answers, or 0. */
+    val replyTo: Int = 0,
+    /** Whether [text] is only an emoji, given to the message [replyTo]. */
+    val isReaction: Boolean = false,
 )
 
 /** What became of a message. All but [Received] are for our own, also for those written on the radio itself. */
@@ -64,9 +68,16 @@ class Messages(private val file: File) {
     private val all = MutableStateFlow(inFile)
     val list: StateFlow<List<Message>> = all.asStateFlow()
 
-    /** A radio can hand over a message twice, after a new connection for example. */
+    /**
+     * A radio can hand over a message twice, after a new connection for example. A reaction is news only when somebody gives it
+     * to a message of ours.
+     */
     fun add(message: Message) = all.update { messages ->
-        if (messages.any { it.id == message.id && it.from == message.from }) messages else (messages + message).takeLast(KEPT)
+        val isNews = !message.isReaction || messages.any { it.isOwn && it.chat == message.chat && it.id == message.replyTo }
+        when {
+            messages.any { it.id == message.id && it.from == message.from } -> messages
+            else -> (messages + if (isNews) message else message.copy(isRead = true)).takeLast(KEPT)
+        }
     }
 
     /** The news can come in any order, so what is known already is not taken back by something that says less. */
@@ -109,6 +120,8 @@ class Messages(private val file: File) {
                     out.writeInt(it.time)
                     out.writeUTF(it.delivery.name)
                     out.writeBoolean(it.isRead)
+                    out.writeInt(it.replyTo)
+                    out.writeBoolean(it.isReaction)
                 }
                 out.flush()
                 stream.fd.sync() // or a battery that dies now could leave an empty file under the good name
@@ -121,7 +134,8 @@ class Messages(private val file: File) {
 
     private fun read(): List<Message> = try {
         DataInputStream(file.inputStream().buffered()).use { from ->
-            if (from.readInt() != FORMAT) return emptyList()
+            val format = from.readInt()
+            if (format != FORMAT && format != WITHOUT_REPLIES) return emptyList()
             val count = from.readInt()
             if (count !in 0..KEPT) return emptyList() // damaged, and could ask for more memory than there is
             List(count) {
@@ -133,6 +147,8 @@ class Messages(private val file: File) {
                     time = from.readInt(),
                     delivery = Delivery.valueOf(from.readUTF()),
                     isRead = from.readBoolean(),
+                    replyTo = if (format == FORMAT) from.readInt() else 0,
+                    isReaction = format == FORMAT && from.readBoolean(),
                 ).settled()
             }
         }
@@ -143,7 +159,8 @@ class Messages(private val file: File) {
     }
 
     private companion object {
-        const val FORMAT = 2
+        const val FORMAT = 3
+        const val WITHOUT_REPLIES = 2
         const val KEPT = 200
     }
 }
@@ -162,7 +179,7 @@ private fun Message.settled() =
  * has not told yet, is among them as long as there are messages from it: they can still be read.
  */
 fun Mesh.chats(messages: List<Message>): List<Chat> {
-    val chats = messages.reversed().map { it.chat }.distinct()
+    val chats = messages.reversed().filter { !it.isReaction || !it.isRead }.map { it.chat }.distinct()
     val inUse = channels.map { Chat.InChannel(it.index) }
     return inUse + (chats.filterIsInstance<Chat.InChannel>() - inUse.toSet()).sortedBy { it.index } + chats.filterIsInstance<Chat.With>()
 }
@@ -186,10 +203,12 @@ fun MeshPacket.textMessage(ownNum: Int?, now: Int): Message? {
         id = id,
         chat = chat,
         from = from,
-        text = if (data.emoji != 0) "Reacted $text" else text,
+        text = text,
         time = rx_time?.takeIf { it != 0 } ?: now,
         delivery = if (isOwn) Delivery.Sent else Delivery.Received,
         isRead = isOwn,
+        replyTo = data.reply_id,
+        isReaction = data.emoji != 0 && data.reply_id != 0, // as the official app tells them
     )
 }
 

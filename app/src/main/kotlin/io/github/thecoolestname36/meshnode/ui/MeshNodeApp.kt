@@ -41,6 +41,8 @@ import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
+import io.github.thecoolestname36.meshnode.radio.canRepeat
+import io.github.thecoolestname36.meshnode.radio.ownReaction
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import kotlinx.coroutines.delay
@@ -135,9 +137,17 @@ fun MeshNodeApp(
                         onRead = { talk.messages.markRead(chat) },
                         onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
                         onWriting,
-                        onSend = { text, instead ->
+                        onSend = { text, replyTo, instead ->
                             instead?.let(talk.messages::remove)
-                            talk.radio.send(chat, text)
+                            talk.radio.send(chat, text, replyTo)
+                        },
+                        onReact = { emoji, message ->
+                            val before = texts.filter { it.chat == chat }.ownReaction(emoji, message)
+                            // Once given, an emoji cannot be given again, nor taken back. One that did not get through can be sent again.
+                            if (before == null || before.canRepeat) {
+                                before?.let { talk.messages.remove(it.id) }
+                                talk.radio.send(chat, emoji, replyTo = message.id, isReaction = true)
+                            }
                         },
                     )
                 }

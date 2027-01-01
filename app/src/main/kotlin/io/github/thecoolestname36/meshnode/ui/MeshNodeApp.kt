@@ -48,6 +48,7 @@ import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.radio.Waypoints
+import io.github.thecoolestname36.meshnode.radio.at
 import io.github.thecoolestname36.meshnode.radio.canRepeat
 import io.github.thecoolestname36.meshnode.radio.channelForWaypoint
 import io.github.thecoolestname36.meshnode.radio.newWaypoint
@@ -141,11 +142,20 @@ fun MeshNodeApp(
                             map, savedMaps, sheets, mesh, hidden, maxAge, now,
                             pins = remember(pins, showsWaypoints, hidden, now) { if (showsWaypoints) pins.onMap(hidden, now) else emptyList() },
                             openNode,
-                            onOpenPin = { screens.navigate("waypoint/${Uri.encode(it.key)}") },
+                            onOpenPin = { pin ->
+                                val isAlone = pins.onMap(hidden, now).at(pin).size == 1
+                                screens.navigate((if (isAlone) "waypoint/" else "waypoints/") + Uri.encode(pin.key))
+                            },
                             onNewPin = { screens.navigate("new waypoint/${it.latitude} ${it.longitude}") },
                             onOpenPlace = { num -> screens.navigate("place/$num") },
                             onSaveMap,
                         )
+                    }
+                    composable("waypoints/{key}") { entry ->
+                        val tapped = pins.find { it.key == entry.arguments!!.getString("key") }
+                        val there = tapped?.let { pins.onMap(hidden, now).at(it) }.orEmpty()
+                        if (there.isEmpty()) LaunchedEffect(Unit) { screens.popBackStack(Page.Map.route, inclusive = false) }
+                        PinsScreen(there, now) { screens.navigate("waypoint/${Uri.encode(it.key)}") }
                     }
                     composable("waypoint/{key}") { entry ->
                         val pin = pins.find { it.key == entry.arguments!!.getString("key") }
@@ -161,13 +171,20 @@ fun MeshNodeApp(
                             onDeleteForEveryone = {
                                 screens.popBackStack(Page.Map.route, inclusive = false) // where it goes away once the radio took it
                                 talk.radio.deleteWaypoint(pin) {
-                                    Toast.makeText(context, "The radio did not take it. Try again in 10 seconds.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "Not deleted. Try again in 10 seconds.", Toast.LENGTH_LONG).show()
                                 }
                             },
                         )
                     }
                     composable("edit waypoint/{key}") { entry ->
-                        val pin = pins.find { it.key == entry.arguments!!.getString("key") } ?: return@composable
+                        val pin = pins.find { it.key == entry.arguments!!.getString("key") }
+                        if (pin == null) {
+                            LaunchedEffect(Unit) {
+                                Toast.makeText(context, "This waypoint was deleted", Toast.LENGTH_LONG).show()
+                                screens.popBackStack(Page.Map.route, inclusive = false)
+                            }
+                            return@composable
+                        }
                         EditWaypointScreen(mesh, pin, pin.waypoint, channel = null, now, onWriting) { chat, waypoint ->
                             talk.radio.sendWaypoint(chat, waypoint)
                             screens.popBackStack(Page.Map.route, inclusive = false)
@@ -180,6 +197,7 @@ fun MeshNodeApp(
                             channel = mesh.channelForWaypoint(settings.waypointChannel), now, onWriting,
                         ) { chat, waypoint ->
                             if (chat is Chat.InChannel) settings.waypointChannel = chat.index
+                            settings.showWaypoints(true) // or it would go out and show nowhere
                             talk.radio.sendWaypoint(chat, waypoint.newBuilder().also { it.id = newWaypointId() }.build())
                             screens.popBackStack(Page.Map.route, inclusive = false)
                         }
@@ -287,7 +305,7 @@ fun MeshNodeApp(
                         isMenuOpen = false
                         // Back from any page is the map, where the app starts.
                         screens.navigate(page.route) {
-                            popUpTo(Page.Map.route) { inclusive = page == Page.Map }
+                            popUpTo(Page.Map.route) // that one stays, with the view that the user chose
                             launchSingleTop = true
                         }
                     },

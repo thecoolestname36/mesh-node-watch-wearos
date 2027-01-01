@@ -122,7 +122,7 @@ Tap one of the last three to send it again. The app never does that by itself.
   hears it. Until then, it hides that node.
 - **A waypoint tells a place.** The app offers a channel with a private key first, if your radio has one, and warns you when everybody can
   read the channel. Changes go to those who have the waypoint already.
-- **A radio sends one waypoint in ten seconds.** When you are faster, it says "Not sent", and you can send it again.
+- **A radio sends one waypoint in ten seconds.** When you are faster, it says "Not sent", and you can send it again. The same goes for deleting one.
 - **The age filter is for the map only.** "Nodes" lists everybody, so that you can still write to them.
 - **A node without a name** shows the last four characters of its number, like "9e68". Your radio learns names from the mesh
   bit by bit. "Request user info" on the page of a node asks it for its name and key and tells it yours. Not every node answers, and

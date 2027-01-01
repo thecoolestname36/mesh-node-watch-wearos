@@ -11,6 +11,7 @@ import io.github.thecoolestname36.meshnode.map.SavedMaps
 import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.map.readFieldMap
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
+import io.github.thecoolestname36.meshnode.radio.Kept
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.radio.Waypoints
@@ -98,10 +99,15 @@ open class MainActivity : ComponentActivity() {
         }
         val remove = { address: String ->
             settings.remove(address)
-            if (address == current.value.address) current.value = talkWith(null)
-            messagesOf(address).delete()
-            waypointsOf(address).delete()
-            Unit
+            val before = current.value
+            if (address == before.address) {
+                current.value = talkWith(null)
+                before.messages.delete() // what is being written at this moment too
+                before.waypoints.delete()
+            } else {
+                Kept(messagesOf(address)).delete()
+                Kept(waypointsOf(address)).delete()
+            }
         }
         val clocks = Clocks(getSharedPreferences("clocks", MODE_PRIVATE))
         val maps = SavedMaps(File(filesDir, "maps"))

@@ -122,6 +122,21 @@ fun WaypointScreen(
     )
 }
 
+/** Waypoints at one spot, which the map cannot show apart. */
+@Composable
+fun PinsScreen(pins: List<Pin>, now: Int, onOpen: (Pin) -> Unit) {
+    val list = rememberTransformingLazyColumnState()
+    val shape = rememberTransformationSpec()
+    ScreenScaffold(list) { padding ->
+        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+            item { ListHeader { Text("${pins.size} at this place") } }
+            items(pins, key = { it.key }) { pin ->
+                Field("${pin.emoji} ${pin.waypoint.name.ifBlank { "Waypoint" }}", agoText(pin.time, now), shape) { onOpen(pin) }
+            }
+        }
+    }
+}
+
 private fun Mesh.factsOf(pin: Pin, now: Int): List<Pair<String, String>> {
     val place = pin.place
     val distance = place?.let { distanceTo(it) }?.let { "${distanceText(it)} ${compassText(bearingTo(place)!!)}" }
@@ -144,7 +159,7 @@ private fun Mesh.factsOf(pin: Pin, now: Int): List<Pair<String, String>> {
  *
  * @param pin the one to change, which goes to those who have it already, or null for a new one
  * @param start what it is at first
- * @param channel the channel for a new one at first, by index
+ * @param channel the channel for a new one until the user chooses, by index, or null as long as the radio has not told any
  */
 @Composable
 fun EditWaypointScreen(
@@ -159,7 +174,8 @@ fun EditWaypointScreen(
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec()
     var draft by rememberSaveable(stateSaver = WaypointSaver) { mutableStateOf(start) }
-    var chosen by rememberSaveable { mutableStateOf(channel) }
+    var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
+    val target = chosen ?: channel
     var field by rememberSaveable { mutableStateOf(NAME) } // what is being typed
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var isAsking by rememberSaveable { mutableStateOf(false) }
@@ -173,7 +189,7 @@ fun EditWaypointScreen(
             ICON -> change { icon = typed.codePointAt(0) }
         }
     }
-    val chat = pin?.chat ?: chosen?.let(Chat::InChannel)
+    val chat = pin?.chat ?: target?.let(Chat::InChannel)
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item { ListHeader { Text(if (pin == null) "New waypoint" else "Edit waypoint") } }
@@ -190,6 +206,8 @@ fun EditWaypointScreen(
                     input("Description")
                 }
             }
+            // The input of the watch gives back no empty text.
+            if (draft.description.isNotEmpty()) item { Centred("Remove description", shape, isMain = false) { change { description = "" } } }
             item { Field("Expires", expiryText(draft, now), shape) { choosing = EXPIRES } }
             item {
                 val isLocked = draft.locked_to != 0
@@ -205,7 +223,10 @@ fun EditWaypointScreen(
             }
             // A change goes to those who have the waypoint already, and to nobody else.
             if (pin == null) item { Field("Share with", chat?.let(mesh::nameOf) ?: "No channels yet", shape) { choosing = CHANNEL } }
-            item { Centred("Send", shape, isEnabled = draft.name.isNotBlank() && chat != null) { isAsking = true } }
+            item { Centred("Send", shape, isEnabled = draft.name.isNotBlank() && chat != null) {
+                    chosen = target // what the question names stays
+                    isAsking = true
+                } }
         }
     }
     Dialog(visible = choosing != null, onDismissRequest = { choosing = null }) {
@@ -230,7 +251,7 @@ fun EditWaypointScreen(
                 choosing = null
             }
 
-            CHANNEL -> Choice("Share with", mesh.channels.map { it.name + if (it.hasPrivateKey) "" else " (public)" }, isOn = { mesh.channels[it].index == chosen }) { place ->
+            CHANNEL -> Choice("Share with", mesh.channels.map { it.name + if (it.hasPrivateKey) "" else " (public)" }, isOn = { mesh.channels[it].index == target }) { place ->
                 chosen = mesh.channels[place].index
                 choosing = null
             }

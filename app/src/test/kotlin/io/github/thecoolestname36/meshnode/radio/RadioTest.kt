@@ -17,6 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -38,6 +39,7 @@ import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.MyNodeInfo
 import org.meshtastic.proto.NodeInfo
 import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.QueueStatus
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.ToRadio
 import org.meshtastic.proto.User
@@ -53,7 +55,7 @@ class RadioTest {
     private val fake = FakeRadioTransport(TransportIdentity("fake:test"), autoHandshake = true, nodeNum = 7, autoQueueStatus = true)
     private val messages = Messages(File("does/not/exist"))
     private val waypoints = Waypoints(File("does/not/exist"))
-    private val radio = Radio(messages, waypoints, refreshEvery = 100.milliseconds)
+    private val radio = Radio(messages, waypoints, refreshEvery = 100.milliseconds, waypointsApart = Duration.ZERO)
 
     @Test
     fun `it connects, asks for the list again, and lets go of the radio when cancelled`() = runBlocking {
@@ -450,8 +452,11 @@ class RadioTest {
             val pin = waypoints.list.first { pins -> pins.any { it.delivery == Delivery.Heard } }.first { it.chat == Chat.InChannel(1) }
 
             radio.deleteWaypoint(pin) { error("it was sent") }
-            waypoints.list.first { pins -> pins.none { it.key == pin.key } }
+            waypoints.list.first { pins -> pins.any { it.key == pin.key && it.end?.isTaken == true } }
+            assertEquals(listOf(Chat.With(9)), shownPins.map { it.chat }, "it hides before anybody confirms that")
             val end = sent().last()
+            fake.injectRoutingAck(end.id)
+            waypoints.list.first { pins -> pins.none { it.key == pin.key } }
             assertEquals(Triple(NodeId.BROADCAST.raw, 1, 1), Triple(end.to, end.channel, end.decoded?.payload?.let(Waypoint.ADAPTER::decode)?.expire))
             assertEquals(3, sent().size)
             connection.cancelAndJoin()
@@ -478,6 +483,126 @@ class RadioTest {
             radio.deleteWaypoint(waypoints.list.value.single()) { hasFailed.complete(Unit) }
             hasFailed.await()
             assertEquals(1, waypoints.list.value.size, "the others still have it, so it stays here too")
+            connection.cancelAndJoin()
+        }
+    }
+
+    /** A connection on which [pin] is there, and what its deletion tells. [answer] plays the radio for each waypoint packet that it gets. */
+    private suspend fun CoroutineScope.delete(answer: suspend (id: Int) -> Unit, then: suspend (pin: Pin, hasFailed: () -> Boolean, connection: Job) -> Unit) {
+        val side = object : RadioTransport by fake {
+            override suspend fun send(frame: Frame) {
+                val packet = ToRadio.ADAPTER.decode(frame.bytes.substring(FRAME_HEADER)).packet
+                if (packet?.decoded?.portnum == PortNum.WAYPOINT_APP) answer(packet.id) else fake.send(frame)
+            }
+        }
+        val connection = launch { radio.stayConnected { side } }
+        radio.mesh.first { it.link == Link.Connected }
+        val bridge = newWaypoint(450_000_000, -300_000_000).newBuilder().also { it.id = 5 }.build()
+        val pin = Pin(bridge, Chat.InChannel(1), from = 9, time = 100)
+        waypoints.put(pin, now = 1000)
+        var hasFailed = false
+        radio.deleteWaypoint(pin) { hasFailed = true }
+        then(pin, { hasFailed }, connection)
+        connection.cancelAndJoin()
+    }
+
+    /** What firmware says first of each packet, also of one that it refuses right after. */
+    private fun tellTaken(id: Int) = fake.tell { queueStatus = QueueStatus.Builder().also { it.mesh_packet_id = id }.build() }
+
+    private val shownPins get() = waypoints.list.value.onMap(emptySet(), now = 1000)
+
+    @Test
+    fun `a deletion that the connection lost leaves the waypoint here, and says so`() = runBlocking {
+        withTimeout(20.seconds) {
+            delete(answer = { throw IOException("out of reach") }) { _, hasFailed, _ ->
+                delay(4.seconds)
+                assertTrue(hasFailed())
+                assertEquals(1, shownPins.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a deletion that the radio took counts, also when the app is closed right after it`() = runBlocking {
+        withTimeout(20.seconds) {
+            delete(answer = { id -> tellTaken(id) }) { _, hasFailed, connection ->
+                delay(500)
+                connection.cancelAndJoin()
+                assertEquals(false, hasFailed())
+                assertEquals(0, waypoints.list.value.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a deletion that never reached the radio does not count when the app is closed`() = runBlocking {
+        withTimeout(20.seconds) {
+            delete(answer = { }) { _, hasFailed, connection ->
+                delay(500)
+                connection.cancelAndJoin()
+                assertTrue(hasFailed())
+                assertEquals(1, shownPins.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a refusal that comes late, behind a long list of nodes, brings the waypoint back`() = runBlocking {
+        withTimeout(20.seconds) {
+            delete(
+                answer = { id ->
+                    launch {
+                        delay(5.seconds)
+                        tellTaken(id) // firmware says that first
+                        fake.injectRoutingError(id, Routing.Error.RATE_LIMIT_EXCEEDED)
+                    }
+                },
+            ) { _, hasFailed, _ ->
+                delay(6.seconds)
+                assertTrue(hasFailed())
+                assertEquals(1, shownPins.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a waypoint too soon after another does not go to the radio, which would drop it without a word`() = runBlocking {
+        withTimeout(20.seconds) {
+            val radio = Radio(messages, waypoints, refreshEvery = 100.milliseconds)
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            val bridge = newWaypoint(450_000_000, -300_000_000).newBuilder().also { it.id = 5 }.build()
+            radio.sendWaypoint(Chat.InChannel(1), bridge)
+            waypoints.list.first { it.singleOrNull()?.delivery == Delivery.Sent }
+
+            radio.sendWaypoint(Chat.InChannel(1), bridge.newBuilder().also { it.id = 6 }.build())
+            var hasFailed = false
+            radio.deleteWaypoint(waypoints.list.value.first()) { hasFailed = true }
+            delay(500)
+            assertEquals(listOf(Delivery.Sent, Delivery.NotSent), waypoints.list.value.map { it.delivery })
+            assertTrue(hasFailed)
+            assertEquals(2, shownPins.size)
+            assertEquals(1, fake.outboundPackets().count { it.decoded?.portnum == PortNum.WAYPOINT_APP })
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `that the radio repeats a waypoint, and says so each time, does not make the next one wait longer`() = runBlocking {
+        withTimeout(20.seconds) {
+            val radio = Radio(messages, waypoints, refreshEvery = 100.milliseconds, waypointsApart = 2.seconds)
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            val bridge = newWaypoint(450_000_000, -300_000_000).newBuilder().also { it.id = 5 }.build()
+            radio.sendWaypoint(Chat.InChannel(1), bridge)
+            val first = waypoints.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single()
+            repeat(4) {
+                delay(600)
+                tellTaken(first.packet)
+            }
+            delay(100)
+            radio.sendWaypoint(Chat.InChannel(1), bridge.newBuilder().also { it.id = 6 }.build())
+            waypoints.list.first { it.last().delivery == Delivery.Sent }
             connection.cancelAndJoin()
         }
     }

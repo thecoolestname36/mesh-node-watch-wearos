@@ -60,7 +60,8 @@ enum class Delivery {
 }
 
 /** The last messages of all chats, the newest last, in one small [file] on the watch. */
-class Messages(private val file: File) {
+class Messages(file: File) {
+    private val kept = Kept(file)
     private var inFile = read()
     private val all = MutableStateFlow(inFile)
     val list: StateFlow<List<Message>> = all.asStateFlow()
@@ -96,7 +97,7 @@ class Messages(private val file: File) {
 
     /** Writes every change to the file, until it is cancelled. */
     suspend fun keep() = all.filter { it != inFile }.collect { messages ->
-        val isKept = file.replaceWith { out ->
+        val isKept = kept.replaceWith { out ->
             out.writeInt(FORMAT)
             out.writeInt(messages.size)
             messages.forEach {
@@ -114,7 +115,10 @@ class Messages(private val file: File) {
         if (isKept) inFile = messages // else the messages stay until the app is closed
     }
 
-    private fun read(): List<Message> = file.readWhole { from ->
+    /** Deletes the file. What is in memory is not written any more. */
+    fun delete() = kept.delete()
+
+    private fun read(): List<Message> = kept.readWhole { from ->
         val format = from.readInt()
         if (format != FORMAT && format != WITHOUT_REPLIES) return@readWhole null
         val count = from.readInt()

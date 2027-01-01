@@ -46,7 +46,10 @@ watch may share its own GPS from the background.
   reply shows what it answers, and what belongs to a message that is not here, or to two with the same number, is not guessed.
 - Waypoints are those of the official app, with two differences, both because they tell a place: the user chooses the channel, and one with
   a private key is offered first, where the official app takes the first channel without asking. And a waypoint belongs to its chat
-  (`Pin.key`), so that nobody on a public channel can move or delete one that friends share. A change keeps what the app does not show.
+  (`Pin.key`), so that nobody on a public channel can move or delete one that friends share, nor push it out of the 100 that are kept.
+  A change keeps what the app does not show.
+- "Delete for everyone" hides a waypoint at once, but takes it away only when the radio has sent that (`Pin.end`). Else it comes back,
+  with a message: the others still have it.
 - "Delivered to recipient" needs the receiver's own confirmation. A repeated packet proves only "Delivered to mesh" on a channel, and
   "Relayed, not confirmed by recipient" for a direct message: the official app's words. "Sent" needs the radio's own
   receipt. "Not sent" is only for what surely did not go out: when in doubt it is "Not confirmed".
@@ -109,8 +112,13 @@ Tests have names that say what must be true. These guard the rules above, so do 
 - `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`,
   `the messages of an earlier version, which knew no replies, are still there`
 - `ThreadTest`: `when two messages have the same number nobody knows which one is meant`
-- `WaypointsTest`: `a stranger on another channel cannot move or delete one of ours`, `a locked one can be changed or deleted by its owner only`
-- `RadioTest`, for waypoints: `a waypoint goes out once, to those it is shared with only, and so does its end`
+- `WaypointsTest`: `a stranger on another channel cannot move or delete one of ours`, `a locked one can be changed or deleted by its owner only`,
+  `what strangers send does not push out the waypoints of friends, nor does what is over`
+- `KeptTest`: `what is deleted while it is being written does not come back`
+- `RadioTest`, for waypoints: `a waypoint goes out once, to those it is shared with only, and so does its end`,
+  `a waypoint too soon after another does not go to the radio, which would drop it without a word`,
+  `a refusal that comes late, behind a long list of nodes, brings the waypoint back`,
+  `a deletion that the radio took counts, also when the app is closed right after it`
 - `SettingsTest`: `a radio that the user disconnected stays so after a new start, until the user connects`,
   `each radio keeps its own channels, and what is about the map is for all`
 - `MenuTest`: `the pages are those of the official app, in its order`
@@ -165,7 +173,9 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - A radio hands the app a copy of what is typed on the radio itself (canned messages, `ccToPhone` in the firmware), after encrypting
   it. It can decrypt a channel's again, but not a direct message, which therefore never shows.
 - A radio takes one text in two seconds from an app, and refuses what comes sooner with `RATE_LIMIT_EXCEEDED`. Reactions are texts too.
-  Of waypoints it takes one in ten seconds.
+  Of waypoints it takes one in ten seconds. Firmware before 2.8.3 drops the next one without a refusal, and its `queue_status` says 0, as
+  for one that it took. So `Radio` keeps the time itself. The firmware forgets the time when the connection ends.
+- `queue_status` for the same packet comes again with each repeat on the air, until somebody confirms it. Only the first one says when the radio had it.
 - `SendState.Sent` comes as soon as the SDK has written a message. Whether the radio took it says `queue_status` in `fromRadio`.
 - After a repeated packet the SDK is done with a direct message and no longer tells that its receiver refused it. That, too, comes
   as a `MeshEvent.RoutingReport`.

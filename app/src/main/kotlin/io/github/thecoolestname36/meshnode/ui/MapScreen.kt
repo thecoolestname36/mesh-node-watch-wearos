@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -88,6 +89,7 @@ import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Pin
 import io.github.thecoolestname36.meshnode.radio.Stack
 import io.github.thecoolestname36.meshnode.radio.onMap
+import io.github.thecoolestname36.meshnode.radio.spots
 import io.github.thecoolestname36.meshnode.radio.stacks
 import java.io.IOException
 import kotlin.math.abs
@@ -216,8 +218,8 @@ private data class Dot(
     val course: Float?,
 )
 
-/** A waypoint on the map. */
-private data class Mark(val pin: Pin, val at: WorldPoint)
+/** A waypoint on the map: the newest of the [count] at its spot. */
+private data class Mark(val pin: Pin, val at: WorldPoint, val count: Int)
 
 /** What is drawn for the nodes, each kind in the order in which it is drawn. */
 private data class Drawn(val groups: List<Group>, val dots: List<Dot>)
@@ -292,7 +294,9 @@ private fun FieldView(
         }
     }
     val drawn by remember { derivedStateOf { dots.drawn(reach.toDouble()) } }
-    val marks by rememberUpdatedState(remember(pins) { pins.map { Mark(it, it.place!!.toWorld()) } })
+    // The newest is drawn last, over the others.
+    val spots = remember(pins) { pins.spots().asReversed().map { Mark(it.first(), it.first().place!!.toWorld(), it.size) } }
+    val marks by rememberUpdatedState(spots)
     val openPin by rememberUpdatedState(onOpenPin)
     val newPin by rememberUpdatedState(onNewPin)
     val feel = LocalHapticFeedback.current
@@ -304,7 +308,7 @@ private fun FieldView(
             .semantics {
                 val nodes = drawn.dots.sumOf { it.count } + drawn.groups.sumOf { it.count }
                 contentDescription = "Map with $nodes nodes in ${drawn.groups.size} groups" +
-                    if (marks.isEmpty()) "" else ", waypoints: " + marks.joinToString { it.pin.waypoint.name }
+                    if (marks.isEmpty()) "" else ", waypoints: " + marks.joinToString { it.pin.waypoint.name + if (it.count > 1) " and ${it.count - 1} more" else "" }
             }
             .onRotaryScrollEvent {
                 view.turn(it.verticalScrollPixels)
@@ -429,19 +433,22 @@ private fun DrawScope.drawWithin(dot: Dot, colour: Color, view: Viewport) {
     drawCircle(colour, radius, at, 0.6f * dot.opacity, Stroke(1.dp.toPx()))
 }
 
-/** A waypoint: its emoji stands on the place, with the name next to it. */
+/** A waypoint: its emoji stands on the place, with the name next to it, and how many there are when it is not alone. */
 private fun DrawScope.drawMark(mark: Mark, at: Offset, text: TextMeasurer) {
     if (at.x !in -NAME_REACH.toPx()..size.width + NAME_HEIGHT.toPx() || at.y !in 0f..size.height + NAME_HEIGHT.toPx()) return
     val emoji = text.measure(mark.pin.emoji, PIN_STYLE, maxLines = 1)
     val corner = at - Offset(emoji.size.width / 2f, emoji.size.height.toFloat())
     val title = mark.pin.waypoint.name
-    if (title.isNotBlank()) {
+    if (title.isNotBlank() || mark.count > 1) {
         val room = Constraints(maxWidth = PIN_NAME.roundToPx())
         val name = text.measure(title, NAME_STYLE, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = room)
+        val count = text.countOf(mark.count)
         val margin = 4.dp.toPx()
         val plate = corner + Offset(emoji.size.width.toFloat(), (emoji.size.height - name.size.height) / 2f)
-        drawRoundRect(Look.Ground, plate, Size(name.size.width + 2 * margin, name.size.height.toFloat()), CornerRadius(margin))
+        val width = name.size.width + if (count != null) margin + badgeWidth(count) else 0f
+        drawRoundRect(Look.Ground, plate, Size(width + 2 * margin, name.size.height.toFloat()), CornerRadius(margin))
         drawText(name, Look.Text, plate + Offset(margin, 0f))
+        if (count != null) drawBadge(count, plate + Offset(2 * margin + name.size.width, (name.size.height - COUNT_HEIGHT.toPx()) / 2))
     }
     drawText(emoji, Look.Text, corner)
 }
@@ -488,10 +495,8 @@ private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
     val margin = 4.dp.toPx()
     val clock = 4.dp.toPx() // its radius
     val clockSpace = 2 * clock + 3.dp.toPx()
-    val count = if (dot.count > 1) text.measure(dot.count.toString(), COUNT_STYLE, maxLines = 1) else null
-    val countHeight = COUNT_HEIGHT.toPx()
-    val countWidth = if (count != null) maxOf(countHeight, count.size.width + 2 * margin) else 0f
-    val nameWidth = name.size.width + if (count != null) margin + countWidth else 0f
+    val count = text.countOf(dot.count)
+    val nameWidth = name.size.width + if (count != null) margin + badgeWidth(count) else 0f
     val width = maxOf(nameWidth, if (age != null) clockSpace + age.size.width else 0f)
     val height = name.size.height + (age?.size?.height ?: 0)
     val corner = Offset(at.x + (DOT_RADIUS + DOT_EDGE + 2.dp + if (dot.course != null) ARROW else 0.dp).toPx(), at.y - height / 2f)
@@ -499,10 +504,7 @@ private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
     drawRoundRect(Look.Ground, corner, Size(width + 2 * margin, height.toFloat()), CornerRadius(margin), alpha = dot.opacity)
     drawText(name, Look.Text, corner + Offset(margin, 0f), dot.opacity)
     if (count != null) {
-        val badge = corner + Offset(2 * margin + name.size.width, (name.size.height - countHeight) / 2)
-        drawRoundRect(Look.Node, badge, Size(countWidth, countHeight), CornerRadius(countHeight / 2), alpha = dot.opacity)
-        val middle = Offset((countWidth - count.size.width) / 2, (countHeight - count.size.height) / 2)
-        drawText(count, Look.Ground, badge + middle, dot.opacity)
+        drawBadge(count, corner + Offset(2 * margin + name.size.width, (name.size.height - COUNT_HEIGHT.toPx()) / 2), dot.opacity)
     }
     if (age != null) {
         val line = corner + Offset(margin, name.size.height.toFloat())
@@ -513,6 +515,17 @@ private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
         drawLine(Look.Text, middle, middle + Offset(clock * 0.5f, 0f), thin.width, alpha = dot.opacity)
         drawText(age, Look.Text, line + Offset(clockSpace, 0f), dot.opacity)
     }
+}
+
+/** How many there are at one spot, or null for one alone. */
+private fun TextMeasurer.countOf(count: Int) = if (count > 1) measure(count.toString(), COUNT_STYLE, maxLines = 1) else null
+
+private fun DrawScope.badgeWidth(count: TextLayoutResult) = maxOf(COUNT_HEIGHT.toPx(), count.size.width + 8.dp.toPx())
+
+private fun DrawScope.drawBadge(count: TextLayoutResult, corner: Offset, opacity: Float = 1f) {
+    val size = Size(badgeWidth(count), COUNT_HEIGHT.toPx())
+    drawRoundRect(Look.Node, corner, size, CornerRadius(size.height / 2), alpha = opacity)
+    drawText(count, Look.Ground, corner + Offset((size.width - count.size.width) / 2, (size.height - count.size.height) / 2), opacity)
 }
 
 private val PIN_STYLE = TextStyle(fontSize = 18.sp)

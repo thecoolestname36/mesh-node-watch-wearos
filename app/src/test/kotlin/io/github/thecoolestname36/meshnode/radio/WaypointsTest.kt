@@ -16,7 +16,9 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 class WaypointsTest {
@@ -85,6 +87,25 @@ class WaypointsTest {
     }
 
     @Test
+    fun `what strangers send does not push out the waypoints of friends, nor does what is over`() {
+        receive(waypoint(1, "Camp"))
+        receive(waypoint(2, "Over soon", expire = 1100))
+        (1000..1200).forEach { receive(waypoint(it, "Spam"), chat = Chat.InChannel(0)) }
+        (2000..2200).forEach { receive(waypoint(it, "Spam"), from = it, chat = Chat.With(it)) }
+        assertTrue("Camp" in names)
+        assertEquals(100, names.size)
+        store.receive(Pin(waypoint(3, "Later"), team, from = 5, time = 1200), now = 1200)
+        assertFalse("Over soon" in names)
+    }
+
+    @Test
+    fun `our own shows also when its channel is switched off, or nobody could see what became of it`() {
+        store.put(Pin(waypoint(), team, from = 1, time = 100, packet = 33, delivery = Delivery.NotSent), now = 1000)
+        receive(waypoint(2, "Theirs"))
+        assertEquals(listOf("Bridge"), store.list.value.onMap(hidden = setOf(1), now = 1000).map { it.waypoint.name })
+    }
+
+    @Test
     fun `all of it is there again the next time, also what the app does not show`() {
         val fenced = waypoint().newBuilder().also {
             it.geofence_radius = 200
@@ -98,13 +119,50 @@ class WaypointsTest {
         val read = runBlocking(Dispatchers.Default) {
             withTimeout(5.seconds) {
                 val job = launch { store.keep() }
-                pins.forEach(store::put)
+                pins.forEach { store.put(it, now = 300) }
                 while (Waypoints(file).list.value.size < pins.size) delay(10)
                 job.cancelAndJoin()
                 Waypoints(file).list.value
             }
         }
         assertEquals(pins.dropLast(1) + pins.last().copy(delivery = Delivery.Unconfirmed), read)
+    }
+
+    @Test
+    fun `one that the radio took to delete is not there the next time, and one that it did not take is`() {
+        val read = runBlocking(Dispatchers.Default) {
+            withTimeout(5.seconds) {
+                receive(waypoint(1, "Taken"))
+                receive(waypoint(2, "On its way"))
+                store.list.value.forEachIndexed { place, pin -> store.startEnd(pin.key, packet = 50 + place) }
+                store.setDelivery(50, Delivery.Sent)
+                val job = launch { store.keep() }
+                while (!file.exists()) delay(10)
+                job.cancelAndJoin()
+                Waypoints(file).list.value
+            }
+        }
+        assertEquals(listOf("On its way"), read.map { it.waypoint.name })
+        assertEquals(1, read.onMap(emptySet(), now = 1000).size)
+    }
+
+    @Test
+    fun `a change that comes while we delete one is not lost`() {
+        receive(waypoint())
+        store.startEnd(store.list.value.single().key, packet = 50)
+        receive(waypoint(name = "Still needed"), from = 6)
+        assertTrue(store.settleEnd(50, hasLeft = true))
+        assertEquals(listOf("Still needed"), store.list.value.onMap(emptySet(), now = 1000).map { it.waypoint.name })
+    }
+
+    @Test
+    fun `those at one spot are found together, the newest first`() {
+        fun at(id: Int, latitude: Int, time: Int) =
+            Pin(waypoint(id).newBuilder().also { it.latitude_i = latitude }.build(), team, from = 5, time)
+        val pins = listOf(at(1, 450_000_000, 100), at(2, 450_000_200, 200), at(3, 450_001_000, 300)) // 2 and 11 metres away
+        assertEquals(listOf(2, 1), pins.at(pins.first()).map { it.waypoint.id })
+        assertEquals(listOf(3), pins.at(pins.last()).map { it.waypoint.id })
+        assertEquals(listOf(listOf(3), listOf(2, 1)), pins.spots().map { spot -> spot.map { it.waypoint.id } })
     }
 
     @Test
@@ -115,7 +173,7 @@ class WaypointsTest {
 
     @Test
     fun `what becomes of ours is told by the number of its packet`() {
-        store.put(Pin(waypoint(), team, from = 1, time = 100, packet = 33, delivery = Delivery.Sending))
+        store.put(Pin(waypoint(), team, from = 1, time = 100, packet = 33, delivery = Delivery.Sending), now = 1000)
         receive(waypoint(2))
         store.setDelivery(33, Delivery.Heard)
         store.setDelivery(33, Delivery.Unconfirmed)

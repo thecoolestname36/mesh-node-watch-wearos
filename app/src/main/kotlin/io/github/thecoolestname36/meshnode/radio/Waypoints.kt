@@ -24,6 +24,7 @@ import org.meshtastic.sdk.NodeId
  * @param chat who can see it: everybody in a channel, or one node. Changes go to the same
  * @param from the node that sent it last, [time] when, in seconds since 1970
  * @param packet the number of the packet in which we sent it, and [delivery] what became of that
+ * @param end set while we are deleting it for everybody
  */
 data class Pin(
     val waypoint: Waypoint,
@@ -32,7 +33,11 @@ data class Pin(
     val time: Int,
     val packet: Int = 0,
     val delivery: Delivery = Delivery.Received,
+    val end: End? = null,
 ) {
+    /** The number of the [packet] that deletes it, and whether the radio [isTaken] it. */
+    data class End(val packet: Int, val isTaken: Boolean = false)
+
     /**
      * Tells it from all others. Anybody can send any number, so the same number from another chat is another waypoint: a stranger on a
      * public channel must not be able to move one that friends share.
@@ -65,7 +70,8 @@ fun Waypoint.isOver(now: Int) = expires && expire.toUInt() <= now.toUInt()
 val Waypoint.expires get() = expire != 0 && expire != NEVER
 
 /** The waypoints that came through one radio, the newest last, in one small [file] on the watch. */
-class Waypoints(private val file: File) {
+class Waypoints(file: File) {
+    private val kept = Kept(file)
     private var inFile = read()
     private val all = MutableStateFlow(inFile)
     val list: StateFlow<List<Pin>> = all.asStateFlow()
@@ -83,19 +89,53 @@ class Waypoints(private val file: File) {
             pin.waypoint.isOver(now) -> remove(pin.key)
             pin.place == null -> return
             else -> {
-                put(pin)
+                put(pin, now)
                 if (before == null && !pin.isOwn) fresh.tryEmit(pin)
             }
         }
     }
 
-    /** Puts it in the place of the one with the same key, if there is one. */
-    fun put(pin: Pin) = all.update { pins -> (pins.filterNot { it.key == pin.key } + pin).takeLast(KEPT) }
+    /** Puts it in the place of the one with the same key, if there is one. Those that are over make room. */
+    fun put(pin: Pin, now: Int) = all.update { pins ->
+        val others = pins.filterNot { it.key == pin.key || it.waypoint.isOver(now) }
+        if (others.size < KEPT) others + pin else others - others.leastMissed() + pin
+    }
+
+    /**
+     * The oldest one of the channel that has the most, and of others rather than of ours: whoever fills a public channel pushes out
+     * only what is there. Direct messages count as one channel, because anybody can write under many numbers.
+     */
+    private fun List<Pin>.leastMissed(): Pin {
+        val fullest = groupBy { (it.chat as? Chat.InChannel)?.index }.values.maxBy { it.size }
+        return fullest.find { !it.isOwn } ?: fullest.first()
+    }
 
     fun remove(key: String) = all.update { pins -> pins.filterNot { it.key == key } }
 
+    /** The one with this [key] is being deleted for everybody, by the packet with this number. Until that is settled it only hides. */
+    fun startEnd(key: String, packet: Int) = all.update { pins -> pins.map { if (it.key == key) it.copy(end = Pin.End(packet)) else it } }
+
+    /**
+     * Nothing more will be heard of the [packet] that deletes one: that goes for good, or comes back to the map.
+     *
+     * @param hasLeft whether the packet left our radio, or null when only [setDelivery] can tell
+     * @return whether it is gone
+     */
+    fun settleEnd(packet: Int, hasLeft: Boolean?): Boolean {
+        val pin = all.value.find { it.end?.packet == packet } ?: return true // somebody else changed or deleted it meanwhile
+        val isGone = hasLeft ?: pin.end!!.isTaken
+        all.update { pins -> pins.mapNotNull { if (it.end?.packet != packet) it else if (isGone) null else it.copy(end = null) } }
+        return isGone
+    }
+
     fun setDelivery(packet: Int, delivery: Delivery) = all.update { pins ->
-        pins.map { if (it.packet == packet && it.isOwn && delivery.isNewsAfter(it.delivery)) it.copy(delivery = delivery) else it }
+        pins.map {
+            when {
+                it.packet == packet && it.isOwn && delivery.isNewsAfter(it.delivery) -> it.copy(delivery = delivery)
+                it.end?.packet == packet && delivery == Delivery.Sent -> it.copy(end = Pin.End(packet, isTaken = true))
+                else -> it
+            }
+        }
     }
 
     /** The connection has ended, so nothing more will be heard of what was on its way. */
@@ -103,10 +143,11 @@ class Waypoints(private val file: File) {
 
     /** Writes every change to the file, until it is cancelled. */
     suspend fun keep() = all.filter { it != inFile }.collect { pins ->
-        val isKept = file.replaceWith { out ->
+        val lasting = pins.filter { it.end?.isTaken != true } // the app may be closed before the end is settled
+        val isKept = kept.replaceWith { out ->
             out.writeInt(FORMAT)
-            out.writeInt(pins.size)
-            pins.forEach {
+            out.writeInt(lasting.size)
+            lasting.forEach {
                 val bytes = Waypoint.ADAPTER.encode(it.waypoint)
                 out.writeInt(bytes.size)
                 out.write(bytes)
@@ -120,7 +161,10 @@ class Waypoints(private val file: File) {
         if (isKept) inFile = pins
     }
 
-    private fun read(): List<Pin> = file.readWhole { from ->
+    /** Deletes the file. What is in memory is not written any more. */
+    fun delete() = kept.delete()
+
+    private fun read(): List<Pin> = kept.readWhole { from ->
         if (from.readInt() != FORMAT) return@readWhole null
         val count = from.readInt()
         if (count !in 0..KEPT) return@readWhole null // damaged, and could ask for more memory than there is
@@ -169,9 +213,26 @@ fun MeshPacket.waypoint(ownNum: Int?, now: Int): Pin? {
     )
 }
 
-/** Those that the map shows: not over, and not from a channel that is switched off. */
-fun List<Pin>.onMap(hidden: Set<Int>, now: Int): List<Pin> =
-    filter { pin -> pin.place != null && !pin.waypoint.isOver(now) && (pin.chat as? Chat.InChannel)?.index !in hidden }
+/**
+ * Those that the map shows: not over, and not from a channel that is switched off. Our own show all the same: only from the map can one
+ * see what became of them, and delete them.
+ */
+fun List<Pin>.onMap(hidden: Set<Int>, now: Int): List<Pin> = filter { pin ->
+    pin.place != null && pin.end == null && !pin.waypoint.isOver(now) && (pin.isOwn || (pin.chat as? Chat.InChannel)?.index !in hidden)
+}
+
+/** Those at the spot of [pin], which no zoom of the map tells apart, the newest first. */
+fun List<Pin>.at(pin: Pin): List<Pin> {
+    val place = pin.place ?: return emptyList()
+    return asReversed().filter { it.place?.isAtSpotOf(place) == true }
+}
+
+/** All of them, those at one spot together. The newest of each comes first, and is the one to draw. */
+fun List<Pin>.spots(): List<List<Pin>> {
+    val spots = mutableListOf<List<Pin>>()
+    asReversed().forEach { pin -> if (spots.none { pin in it }) spots += at(pin) }
+    return spots
+}
 
 fun newWaypoint(latitude: Int, longitude: Int): Waypoint = Waypoint.Builder().also {
     it.latitude_i = latitude

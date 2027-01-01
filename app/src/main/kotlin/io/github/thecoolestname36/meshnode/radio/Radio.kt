@@ -64,6 +64,8 @@ import org.meshtastic.sdk.sendDirectMessageEncrypted
  * @param refreshEvery how often to ask where the radio is, at most. The radio tells the app about its own GPS only when it
  *   also tells the mesh, which can be minutes apart. Asking for its node list is answered by the radio itself, and the list
  *   starts with its own latest position. A long list is asked for less often, see [restAfter].
+ * @param waypointsApart how long to wait after a waypoint before the radio is given another one. Within ten seconds it drops that, and
+ *   firmware before 2.8.3 even says that it took it. The second more is for the way to the radio.
  * @param stallsAfter how long the radio may keep the app waiting for its settings or its nodes while it connects
  */
 class Radio(
@@ -73,6 +75,7 @@ class Radio(
     ownFix: Fix? = null,
     private val refreshEvery: Duration = 10.seconds,
     private val stallsAfter: Duration = 10.seconds,
+    private val waypointsApart: Duration = 11.seconds,
 ) {
     private val state = MutableStateFlow(Mesh(fixChannels = fixChannels, ownFix = ownFix))
     val mesh: StateFlow<Mesh> = state.asStateFlow()
@@ -80,6 +83,21 @@ class Radio(
     /** The open connection, and where its work runs. */
     @Volatile
     private var open: Pair<RadioClient, CoroutineScope>? = null
+
+    /** The last [packet] with a waypoint, and since when the radio has it, as far as known. */
+    private class WaypointSent(val packet: Int, val isReceipt: Boolean) {
+        val since = TimeSource.Monotonic.markNow()
+    }
+
+    @Volatile
+    private var lastWaypoint: WaypointSent? = null
+
+    private fun isTooSoonForWaypoint() = lastWaypoint?.let { it.since.elapsedNow() < waypointsApart } == true
+
+    private suspend fun RadioClient.send(chat: Chat, waypoint: Waypoint): MessageHandle =
+        send(chat, PortNum.WAYPOINT_APP, Waypoint.ADAPTER.encodeByteString(waypoint)).also {
+            lastWaypoint = WaypointSent(it.id.raw, isReceipt = false)
+        }
 
     /**
      * Connects and stays connected until it is cancelled. What was read stays in [mesh].
@@ -133,16 +151,16 @@ class Radio(
     /** Sends [waypoint] once, new or changed, to those who are in [chat]. What becomes of it shows in [Waypoints]. */
     fun sendWaypoint(chat: Chat, waypoint: Waypoint) {
         fun put(packet: Int, delivery: Delivery) =
-            waypoints.put(Pin(waypoint, chat, from = state.value.ownNum ?: 0, time = secondsSince1970(), packet, delivery))
+            waypoints.put(Pin(waypoint, chat, from = state.value.ownNum ?: 0, time = secondsSince1970(), packet, delivery), secondsSince1970())
         val (client, scope) = open ?: (null to null)
-        if (client == null || scope?.isActive != true) {
+        if (client == null || scope?.isActive != true || isTooSoonForWaypoint()) {
             put(Random.nextInt(), Delivery.NotSent)
             return
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { // as in send
             var handle: MessageHandle? = null
             try {
-                handle = client.send(chat, PortNum.WAYPOINT_APP, Waypoint.ADAPTER.encodeByteString(waypoint))
+                handle = client.send(chat, waypoint)
             } catch (_: MeshtasticException) {
                 // Not connected at this moment.
             } finally {
@@ -153,22 +171,33 @@ class Radio(
     }
 
     /**
-     * Deletes [pin] for everybody who has it, the way the official app does it: as a change, after which it is over. It stays here when
-     * that could not be sent, and then [onFailed] is called.
+     * Deletes [pin] for everybody who has it, the way the official app does it: as a change, after which it is over. Here it hides at
+     * once. Should the radio not send that, it comes back, and [onFailed] is called.
+     *
+     * The radio's no can take long, because while it tells its nodes it says nothing else. Before it firmware says that it took the
+     * packet, as it does when that is true. So that counts only once the connection ends without a no.
      */
     fun deleteWaypoint(pin: Pin, onFailed: () -> Unit) {
         val (client, scope) = open ?: (null to null)
-        if (client == null || scope?.isActive != true) return onFailed()
-        scope.launch {
+        if (client == null || scope?.isActive != true || isTooSoonForWaypoint()) return onFailed()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { // as in send
             val over = pin.waypoint.newBuilder().also { it.expire = 1 }.build()
-            val hasFailed = try {
-                val handle = client.send(pin.chat, PortNum.WAYPOINT_APP, Waypoint.ADAPTER.encodeByteString(over))
-                // A radio that does not take it says so at once.
-                withTimeoutOrNull(3.seconds) { handle.state.first { it is SendState.Failed && it.reason !in OPEN_END } } != null
+            var packet: Int? = null
+            var hasLeft: Boolean? = null
+            try {
+                val handle = client.send(pin.chat, over)
+                packet = handle.id.raw
+                waypoints.startEnd(pin.key, packet)
+                hasLeft = when (val last = handle.state.first { it !is SendState.Queued && it !is SendState.Sent }) {
+                    is SendState.Failed if last.reason == SendFailure.MaxRetransmit -> true
+                    is SendState.Failed -> if (last.reason in OPEN_END) null else false
+                    else -> true
+                }
             } catch (_: MeshtasticException) {
-                true
+                // Not connected at this moment.
+            } finally {
+                if (packet == null || !waypoints.settleEnd(packet, hasLeft)) onFailed()
             }
-            if (hasFailed) onFailed() else waypoints.remove(pin.key)
         }
     }
 
@@ -203,6 +232,8 @@ class Radio(
 
     /** The radio says that it took a message. The SDK calls one sent as soon as it is on its way to the radio. */
     private fun note(receipt: QueueStatus) {
+        // A waypoint may have been on its way for a while. Only the first receipt tells: one more comes with each repeat on the air.
+        lastWaypoint?.let { if (it.packet == receipt.mesh_packet_id && !it.isReceipt) lastWaypoint = WaypointSent(it.packet, isReceipt = true) }
         if (receipt.res == TAKEN || receipt.res == TAKEN_WITHOUT_RADIO) setDelivery(receipt.mesh_packet_id, Delivery.Sent)
     }
 

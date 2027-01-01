@@ -113,6 +113,16 @@ class Settings(private val file: SharedPreferences) {
         file.edit { putBoolean(WAYPOINTS, shown) }
     }
 
+    private val automatic = MutableStateFlow(if (file.contains(AUTOMATIC_MAPS)) file.getBoolean(AUTOMATIC_MAPS, false) else null)
+
+    /** Whether the app downloads the map of what is on the screen by itself. Null until the user chose. */
+    val automaticMaps: StateFlow<Boolean?> = automatic.asStateFlow()
+
+    fun downloadMaps(byItself: Boolean) {
+        automatic.value = byItself
+        file.edit { putBoolean(AUTOMATIC_MAPS, byItself) }
+    }
+
     /** The channel, by index, to which the last new waypoint went, or null. It is the first choice for the next one. */
     var waypointChannel: Int?
         get() = file.getInt(WAYPOINT_CHANNEL + chosen.value?.address, -1).takeIf { it >= 0 }
@@ -143,6 +153,7 @@ class Settings(private val file: SharedPreferences) {
         const val FIX_CHANNELS = "fixChannels "
         const val OWN_FIX = "ownFix "
         const val WAYPOINTS = "waypoints"
+        const val AUTOMATIC_MAPS = "automaticMaps"
         const val WAYPOINT_CHANNEL = "waypointChannel "
     }
 }

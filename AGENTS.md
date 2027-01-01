@@ -32,7 +32,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
 | `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (the texts of one radio and their file), `Thread` (which message a reply or a reaction belongs to), `Waypoints` (those of one radio and their file), `Nodes` (the file with the nodes of the last time), `Kept` (files written whole or not at all), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
-| `settings/` | `Settings`: the radios that were added, the one in use, whether the user disconnected it, what belongs to each (name, channel switches, last place), and how old a position may be, in SharedPreferences |
+| `settings/` | `Settings`: the radios that were added, the one in use, whether the user disconnected it, what belongs to each (name, channel switches, last place), how old a position may be, and whether maps download by themselves, in SharedPreferences |
 | `time/` | `Clocks`: the stopwatch and the timer, as the moment when they were started, so nothing has to run |
 | `ui/` | One file for each screen, `MeshNodeApp` with the navigation and `Talk` (all that the app has of one radio), `Menu` (the button over every page, the pages, and the overlay that both menus use), `ClockLabel` and `ClockMenu` (the clock, the stopwatch and the timer), `Confirm` (the yes of every question), `Format` for text, `Look` for every colour |
 
@@ -68,7 +68,8 @@ watch may share its own GPS from the background.
 
 **Privacy**
 - Never show, log or store a channel's key. Never log names, texts, places, the PIN or the address of the radio.
-- The internet is used by `SavedMaps` only, and only after the user asked for a map.
+- The internet is used by `SavedMaps` only: after the user asked for a map, or for the area on the screen when the user chose automatic
+  downloads (`Settings.automaticMaps`, which is null until then). Nothing else may switch them on.
 - No location permission and no microphone permission. The own place comes from the radio's GPS. Its last one is kept for each radio, and
   goes when the radio is removed, like its messages.
 - The nodes of each radio are kept too, with names and places, as the official app does, and go when it is removed. They show until the radio
@@ -261,6 +262,8 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - The tiles of openstreetmap.org may not be stored for offline use.
 - The button to download shows only where a sheet is missing that would be drawn (`lacksMap`): from far away the roughest one is all
   there is to see, and a finer one alone is no map of it.
+- An automatic download waits until the map has stayed in the same area for two seconds, or a drag would fetch all that it passes. One that
+  failed is not tried again by itself until another area shows or the app is opened again: on a field without signal it would never end.
 
 ## Style
 

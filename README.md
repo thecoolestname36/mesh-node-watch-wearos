@@ -59,7 +59,8 @@ If you know the official Meshtastic app, you know your way around: the pages hav
 4. **Download a map** when the app offers it. That needs internet: Wi-Fi, or your phone nearby.
 
 **Before you go somewhere without signal**, download its map at home: zoom out, drag to
-the place, zoom in and tap the green button next to "Download".
+the place, zoom in and tap the green button next to "Download". The first time, the app asks whether it should download maps
+automatically from then on, or just this one.
 
 **Set your radio's GPS update interval to 10 seconds or less** if you want your own dot to follow you. The default is two minutes.
 
@@ -75,6 +76,7 @@ the place, zoom in and tap the green button next to "Download".
 | Know when a timer is done | It flashes orange below the clock. There is no sound or vibration, and nothing outside the app |
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
+| Let maps download by themselves, or stop that | "Settings", "Download maps automatically". The map of a new area then comes once you stop moving the map for two seconds |
 | Get the offer to download a map out of the way | The red X next to "Download" folds it up into one green button, and a tap on that unfolds it. It also unfolds in another area or at another level of detail |
 | Go back to yourself | Tap an empty spot on the map |
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
@@ -145,7 +147,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
 | Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Settings", "Positions from". Or their channel is switched off there. |
 | The map is blurred | You are looking at a rougher map from close up. Tap the green download button, and once more next to "Download" if it was folded up. |
-| "Download failed" | The watch has no internet at the moment. |
+| "Download failed" | The watch has no internet at the moment. An automatic download is not repeated: tap the green button, look at another area, or open the app again. |
 
 ## Privacy
 
@@ -153,7 +155,8 @@ Everything stays between your watch and your radio. The app puts nothing onto th
 that you give, the waypoints that you share, change or delete, and your name and key when you press "Request user info". The watch keeps the messages, the waypoints, the
 last place of your radio, and the nodes that it knows with their names and places,
 and the names of its channels, until you remove that radio under "Connect". It uses the internet for one thing: when you download a map, the server of the U.S.
-Geological Survey learns roughly which area you asked for. The app does not ask for your location or your microphone.
+Geological Survey learns roughly which area you asked for. With automatic downloads that is each new area that you look at, and where you
+are, as long as the map follows you. They are off until you switch them on. The app does not ask for your location or your microphone.
 
 ## Your own map
 

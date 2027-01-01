@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only for saving a map when the user asks for it. The radio is reached over Bluetooth. -->
+    <!-- Only for downloading maps: when the user asks for one, or chose that they come by themselves. The radio is reached over
+         Bluetooth. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- To find the radio and to talk to it. The app does not work out where the watch is from what it hears. -->

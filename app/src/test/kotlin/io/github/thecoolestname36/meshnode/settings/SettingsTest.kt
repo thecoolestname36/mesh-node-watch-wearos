@@ -54,6 +54,17 @@ class SettingsTest {
     }
 
     @Test
+    fun `maps come by themselves only after the user chose so, and that stays until the user changes it`() {
+        assertEquals(null, settings().automaticMaps.value, "not chosen yet, so the app asks at the first download")
+        settings().downloadMaps(byItself = false)
+        assertEquals(false, settings().automaticMaps.value, "and does not ask again")
+        settings().downloadMaps(byItself = true)
+        assertEquals(true, settings().automaticMaps.value)
+        settings().choose(two)
+        assertEquals(true, settings().automaticMaps.value, "with each radio")
+    }
+
+    @Test
     fun `all radios that were added are there again, under the names that they gave themselves`() {
         val settings = settings()
         settings.choose(two)
@@ -107,5 +118,11 @@ internal fun inMemory(content: MutableMap<String, Any?>): SharedPreferences {
         if (name == "remove") content.remove(args[0])
         if (name == "apply") null else self
     }
-    return made(SharedPreferences::class.java) { _, name, args -> if (name == "edit") editor else content[args[0]] ?: args[1] }
+    return made(SharedPreferences::class.java) { _, name, args ->
+        when (name) {
+            "edit" -> editor
+            "contains" -> args[0] in content
+            else -> content[args[0]] ?: args[1]
+        }
+    }
 }

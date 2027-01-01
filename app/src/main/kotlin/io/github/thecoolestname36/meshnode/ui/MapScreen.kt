@@ -15,10 +15,13 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,9 +76,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toIntSize
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
@@ -112,7 +118,10 @@ import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.LatLng
 
@@ -135,6 +144,9 @@ fun MapScreen(
     /** For nodes at the same spot, given one of them. */
     onOpenPlace: (Int) -> Unit,
     onSaveMap: (WorldPoint) -> Unit,
+    /** Null until the user chose. */
+    automaticMaps: Boolean?,
+    onAutomaticMaps: (Boolean) -> Unit,
 ) {
     val sheets by saved.sheets.collectAsStateWithLifecycle()
     val saving by saved.saving.collectAsStateWithLifecycle()
@@ -149,12 +161,32 @@ fun MapScreen(
     val hasPlace by remember { derivedStateOf { view.centre != null } }
     val isFollowing by remember { derivedStateOf { view.chosen == null } }
     var turnedDown by rememberSaveable(stateSaver = SheetSaver) { mutableStateOf(null) }
-    val offersMap by remember(field, sheets) {
+    /** The map that would show more here than those on the watch. */
+    val wanted by remember(field, sheets) {
         derivedStateOf {
-            val shown = view.viewport?.takeUnless { field != null && it.centre in field.placement }
-            shown != null && shown.lacksMap(sheets)
+            view.viewport?.takeIf { (field == null || it.centre !in field.placement) && it.lacksMap(sheets) }?.bestSheet()
         }
     }
+    // The last one that was asked for. Without internet the app does not ask for it over and over, but leaves it to the user.
+    var tried by remember { mutableStateOf<TopoSheet?>(null) }
+    LifecycleStartEffect(Unit) {
+        tried = null
+        onStopOrDispose { }
+    }
+    val download = {
+        tried = wanted
+        view.centre?.let(onSaveMap)
+    }
+    if (automaticMaps == true) {
+        LaunchedEffect(wanted, tried) {
+            if (wanted == null || wanted == tried) return@LaunchedEffect
+            delay(2.seconds) // until the map lies still, or a drag would fetch all that it passes
+            saved.saving.first { it != Saving.Busy }
+            download()
+        }
+    }
+    var isChoosing by rememberSaveable { mutableStateOf(false) }
+    val downloadOrAsk = { if (automaticMaps == null) isChoosing = true else download() }
     // Forgotten as soon as the map shows something else, so that the offer is unfolded again after coming back.
     val hasLeft by remember { derivedStateOf { turnedDown?.let { view.viewport?.isStillAt(it) } == false } }
     LaunchedEffect(hasLeft) { if (hasLeft) turnedDown = null }
@@ -189,11 +221,11 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelSmall, // or the longest would not fit below the round edge of a small watch
                 )
             }
-            if (offersMap && saving != Saving.Busy) {
+            if (wanted != null && saving != Saving.Busy && (automaticMaps != true || wanted == tried)) {
                 MapOffer(
                     isFolded = turnedDown != null && !hasLeft,
-                    onFold = { turnedDown = if (it) view.viewport?.bestSheet() else null },
-                    onDownload = { view.centre?.let(onSaveMap) },
+                    onFold = { turnedDown = if (it) wanted else null },
+                    onDownload = { downloadOrAsk() },
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
                 )
             }
@@ -202,18 +234,44 @@ fun MapScreen(
 
     // Once each time the app is opened, when it knows where it is.
     AlertDialog(
-        visible = own != null && state != MapState.Loading && !isOwnOnMap && !asked && isFollowing && saving != Saving.Busy,
+        visible = own != null && state != MapState.Loading && !isOwnOnMap && !asked && isFollowing && saving != Saving.Busy &&
+            automaticMaps != true,
         onDismissRequest = { asked = true },
         title = { Text("Download a map of this area?") },
         text = { Text("Up to 5 MB. It then works offline.", textAlign = TextAlign.Center) },
         confirmButton = {
             Confirm(onClick = {
                 asked = true
-                view.centre?.let(onSaveMap)
+                downloadOrAsk()
             })
         },
     )
+
+    // Once, at the first download. After that it is in the settings.
+    val choose = { byItself: Boolean ->
+        if (isChoosing) { // not again while the dialog goes away
+            isChoosing = false
+            onAutomaticMaps(byItself)
+            download()
+        }
+    }
+    AlertDialog(
+        visible = isChoosing,
+        onDismissRequest = { isChoosing = false },
+        title = { Text("Download maps automatically?") },
+        text = { Text("Up to 5 MB for each new area.", textAlign = TextAlign.Center) },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // Lower than other buttons, so that both answers can be seen at once.
+        val size = Modifier.fillMaxWidth().height(42.dp)
+        item { Button(onClick = { choose(true) }, size) { Answer("Automatically") } }
+        item { FilledTonalButton(onClick = { choose(false) }, size, border = Look.Outline) { Answer("Just this one") } }
+        item { Text("You can change this in Settings.", textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
+    }
 }
+
+@Composable
+private fun Answer(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 
 /** Offers to download a map of what is on the screen. The X folds it up into one button, where the X was, which unfolds it again. */
 @Composable
@@ -238,7 +296,10 @@ private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: (
 
 @Composable
 private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onClick: () -> Unit) =
-    Box(Modifier.size(46.dp, 40.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(46.dp, 40.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(painterResource(icon), says, Modifier.size(24.dp).background(colour, CircleShape).padding(3.dp), Look.Black)
     }
 

@@ -94,6 +94,7 @@ fun MeshNodeApp(
     val texts by talk.messages.list.collectAsStateWithLifecycle()
     val pins by talk.waypoints.list.collectAsStateWithLifecycle()
     val showsWaypoints by settings.showsWaypoints.collectAsStateWithLifecycle()
+    val automaticMaps by settings.automaticMaps.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
     val radios by settings.radios.collectAsStateWithLifecycle()
@@ -153,7 +154,7 @@ fun MeshNodeApp(
                             },
                             onNewPin = { screens.navigate("new waypoint/${it.latitude} ${it.longitude}") },
                             onOpenPlace = { num -> screens.navigate("place/$num") },
-                            onSaveMap,
+                            onSaveMap, automaticMaps, settings::downloadMaps,
                         )
                     }
                     composable("waypoints/{key}") { entry ->
@@ -259,6 +260,8 @@ fun MeshNodeApp(
                             onOpenAge = { screens.navigate("age") },
                             onOpenChannels = { screens.navigate("channels") },
                             onShowWaypoints = settings::showWaypoints,
+                            automaticMaps = automaticMaps == true,
+                            onAutomaticMaps = settings::downloadMaps,
                         )
                     }
                     composable("age") {

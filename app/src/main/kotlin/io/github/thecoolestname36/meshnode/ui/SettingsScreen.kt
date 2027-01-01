@@ -34,6 +34,8 @@ fun SettingsScreen(
     onOpenAge: () -> Unit,
     onOpenChannels: () -> Unit,
     onShowWaypoints: (Boolean) -> Unit,
+    automaticMaps: Boolean,
+    onAutomaticMaps: (Boolean) -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
@@ -70,6 +72,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
                     transformation = SurfaceTransformation(shape).let { if (showsWaypoints) it else Outlined(it) },
                     label = { Text("Show waypoints") },
+                )
+            }
+            item {
+                SwitchButton(
+                    checked = automaticMaps,
+                    onCheckedChange = onAutomaticMaps,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    transformation = SurfaceTransformation(shape).let { if (automaticMaps) it else Outlined(it) },
+                    label = { Text("Download maps automatically") },
                 )
             }
             item {

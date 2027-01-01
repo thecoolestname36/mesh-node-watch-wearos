@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.thecoolestname36.meshnode.ui
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class MenuTest {
+    @Test
+    fun `the pages are those of the official app, in its order`() {
+        assertEquals(listOf("Messages", "Nodes", "Map", "Settings", "Connect"), Page.entries.map { it.label })
+    }
+
+    @Test
+    fun `each page is marked in the menu, also while something that opened from it is on the screen`() {
+        Page.entries.forEach { assertEquals(it, pageOf(it.route)) }
+        assertEquals(Page.Messages, pageOf("chat/{channel}"))
+        assertEquals(Page.Messages, pageOf("direct/{node}"))
+        assertEquals(Page.Nodes, pageOf("node/{num}"))
+        assertEquals(Page.Map, pageOf("place/{num}"))
+        assertEquals(Page.Settings, pageOf("channels"))
+    }
+}

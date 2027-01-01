@@ -92,10 +92,6 @@ class Messages(private val file: File) {
     /** Takes our own message [id] away, whatever became of it. */
     fun remove(id: Int) = all.update { messages -> messages.filterNot { it.id == id && it.isOwn } }
 
-    fun forget() {
-        all.value = emptyList()
-    }
-
     /** Writes every change to the file, until it is cancelled. */
     suspend fun keep() = all.filter { it != inFile }.collect { messages ->
         val unfinished = File(file.path + ".new")

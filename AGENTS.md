@@ -19,8 +19,8 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
 | `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (texts and their file), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
-| `settings/` | `Settings`: the chosen radio and what belongs to it, and how old a position may be, in SharedPreferences |
-| `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Format` for text, `Look` for every colour |
+| `settings/` | `Settings`: the chosen radio, whether the user disconnected it, what belongs to each radio, and how old a position may be, in SharedPreferences |
+| `ui/` | One file for each screen, `MeshNodeApp` with the navigation, `Menu` (the button over every page, and the pages), `Format` for text, `Look` for every colour |
 
 - `app/src/debug`: `NetworkActivity`, the same app over TCP instead of Bluetooth, for the simulator. Nothing else belongs there.
 - `app/src/test`: automatic tests that run without a device.
@@ -52,6 +52,11 @@ watch may share its own GPS from the background.
 
 **Connection**
 - Connected only while the app can be seen, or while the input of the watch covers it (three minutes at most).
+- Never connected after the user pressed "Disconnect", also after a new start, until the user presses "Connect" or picks a radio: a phone
+  may be using the radio.
+- The menu button tells on every page whether there is a connection, by colour and by shape. Nothing may cover it but the list of radios
+  and the pad for the PIN.
+- Each radio has its own messages, channel switches and mesh (`Talk`). Nothing of one shows with another, and nothing is sent by another.
 
 **Name and licence**
 - GPL-3.0-or-later. New files start with `// SPDX-License-Identifier: GPL-3.0-or-later`.
@@ -193,7 +198,9 @@ Say what was tested where: automatic test, simulator, real radio or real watch. 
 - Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
   of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are
   green; the own dot is blue. Tried and turned down: pink, yellow or gold, brown nodes, green groups, and a bar in two halves
-  at the foot of the map in place of the "Chat" and "Nodes" buttons.
+  at the foot of the map.
+- The pages, their names, order and icons are those of the official app, and so are orange and red for the connection: somebody who knows
+  that app should feel at home. What a page holds follows that app too, as far as a watch needs it.
 - No new dependency without a good reason. Versions are in `gradle/libs.versions.toml`; the Meshtastic SDK follows the version
   that the official Android app uses.
 - Remove what a change leaves unused.

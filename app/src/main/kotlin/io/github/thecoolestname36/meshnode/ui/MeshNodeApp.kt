@@ -2,12 +2,19 @@
 package io.github.thecoolestname36.meshnode.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -15,10 +22,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
+import androidx.wear.compose.foundation.hierarchicalFocusGroup
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.currentBackStackEntryAsState
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
@@ -33,14 +42,16 @@ import io.github.thecoolestname36.meshnode.settings.Settings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-/** The map, and what opens from it. */
+/** What the app has of one radio: the mesh that it tells of, and the messages that came through it. */
+class Talk(val address: String?, val radio: Radio, val messages: Messages)
+
+/** The pages, what opens from them, and the menu over them. */
 @Composable
 fun MeshNodeApp(
     fieldMap: StateFlow<MapState>,
     savedMaps: SavedMaps,
     onSaveMap: (WorldPoint) -> Unit,
-    radio: Radio,
-    messages: Messages,
+    current: StateFlow<Talk>,
     onWriting: (Boolean) -> Unit,
     settings: Settings,
     /** Null when the radio is not reached over Bluetooth. */
@@ -51,16 +62,18 @@ fun MeshNodeApp(
     // Read inside the screens below, not here: the navigation keeps the screens that it was first given.
     val map by fieldMap.collectAsStateWithLifecycle()
     val sheets = remember { mutableStateMapOf<TopoSheet, PlacedPicture>() }
-    val mesh by radio.mesh.collectAsStateWithLifecycle()
-    val texts by messages.list.collectAsStateWithLifecycle()
+    val talk by current.collectAsStateWithLifecycle()
+    val mesh by talk.radio.mesh.collectAsStateWithLifecycle()
+    val texts by talk.messages.list.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
+    val isDisconnected by settings.isDisconnected.collectAsStateWithLifecycle()
     val now by secondsSince1970()
     val context = LocalContext.current
     val requestInfo = { num: Int ->
         val name = mesh.nodes[num]?.longName.orEmpty()
-        radio.requestUserInfo(num) { asked ->
+        talk.radio.requestUserInfo(num) { asked ->
             val text = when (asked) {
                 Radio.Asked.Requesting -> "Requesting user info from $name"
                 Radio.Asked.NotSent -> "The request could not be sent. Try again."
@@ -70,32 +83,26 @@ fun MeshNodeApp(
         }
     }
     MaterialTheme(Look.Colours) {
+        val screen by screens.currentBackStackEntryAsState()
+        val route = screen?.destination?.route
+        var isMenuOpen by rememberSaveable { mutableStateOf(false) }
         AppScaffold {
             // Nothing works without a radio, so that comes first.
             LaunchedEffect(Unit) {
                 // Android may build the app anew while this screen is open. It must not come twice then.
-                if (bluetooth != null && (chosen == null || !bluetooth.isAllowed())) screens.navigate("radio") { launchSingleTop = true }
+                if (bluetooth != null && (chosen == null || !bluetooth.isAllowed())) screens.navigate("radios") { launchSingleTop = true }
             }
-            SwipeDismissableNavHost(screens, startDestination = "map") {
+            SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen)) {
                 val openNode = { num: Int -> screens.navigate("node/$num") }
-                composable("map") {
+                composable(Page.Map.route) {
                     MapScreen(
                         map, savedMaps, sheets, mesh, hidden, maxAge, now,
-                        unread = texts.count { !it.isRead },
                         openNode,
                         onOpenPlace = { num -> screens.navigate("place/$num") },
-                        onOpenNodes = { screens.navigate("nodes") },
-                        onOpenChat = { screens.navigate("chat") },
                         onSaveMap,
                     )
                 }
-                composable("nodes") {
-                    NodesScreen(
-                        mesh, hidden, maxAge, now, chosen?.name, openNode,
-                        onOpenFilter = { screens.navigate("filter") },
-                        onOpenRadio = bluetooth?.let { { screens.navigate("radio") } },
-                    )
-                }
+                composable(Page.Nodes.route) { NodesScreen(mesh, hidden, now, openNode) }
                 composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
                     PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
                 }
@@ -117,34 +124,78 @@ fun MeshNodeApp(
                         chat,
                         texts.filter { it.chat == chat },
                         now,
-                        onRead = { messages.markRead(chat) },
+                        onRead = { talk.messages.markRead(chat) },
                         onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
                         onWriting,
                         onSend = { text, instead ->
-                            instead?.let(messages::remove)
-                            radio.send(chat, text)
+                            instead?.let(talk.messages::remove)
+                            talk.radio.send(chat, text)
                         },
                     )
                 }
-                composable("chat") { ChatsScreen(mesh, texts, openChat) }
+                composable(Page.Messages.route) { ChatsScreen(mesh, texts, openChat) }
                 composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
                     showChat(Chat.InChannel(it.arguments!!.getInt("channel")))
                 }
                 composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
                     showChat(Chat.With(it.arguments!!.getInt("node")))
                 }
-                composable("filter") { FilterScreen(mesh, hidden, maxAge, settings::showUpTo, settings::show, settings::showAll) }
+                composable(Page.Settings.route) {
+                    SettingsScreen(mesh, hidden, maxAge, settings::showUpTo, onOpenChannels = { screens.navigate("channels") })
+                }
+                composable("channels") { FilterScreen(mesh, hidden, settings::show, settings::showAll) }
+                composable(Page.Connect.route) {
+                    val openRadios = { screens.navigate("radios") }
+                    ConnectScreen(
+                        mesh, chosen, isDisconnected, openNode,
+                        onConnect = {
+                            // What is in the way, the list of radios can ask for.
+                            if (bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn()) settings.disconnect(false) else openRadios()
+                        },
+                        onDisconnect = { settings.disconnect(true) },
+                        onOpenRadios = openRadios.takeIf { bluetooth != null },
+                    )
+                }
                 if (bluetooth != null) {
-                    composable("radio") {
+                    composable("radios") {
                         RadioScreen(bluetooth, chosen) {
                             onChoose(it)
-                            screens.popBackStack("map", inclusive = false)
+                            screens.popBackStack()
                         }
                     }
                 }
             }
+            val unread = texts.count { !it.isRead }
+            if (isMenuOpen) {
+                Menu(
+                    pageOf(route), mesh.link, unread,
+                    onPick = { page ->
+                        isMenuOpen = false
+                        // Back from any page is the map, where the app starts.
+                        screens.navigate(page.route) {
+                            popUpTo(Page.Map.route) { inclusive = page == Page.Map }
+                            launchSingleTop = true
+                        }
+                    },
+                    onClose = { isMenuOpen = false },
+                )
+            }
+            if (route != "radios") { // the pad for the PIN needs the whole screen
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    MenuButton(mesh.link, unread, isMenuOpen, onClick = { isMenuOpen = !isMenuOpen })
+                }
+            }
         }
     }
+}
+
+/** The page that the screen at [route] belongs to. */
+internal fun pageOf(route: String?): Page = when (route?.substringBefore('/')) {
+    "messages", "chat", "direct" -> Page.Messages
+    "nodes", "node" -> Page.Nodes
+    "settings", "channels" -> Page.Settings
+    "connect" -> Page.Connect
+    else -> Page.Map
 }
 
 sealed interface MapState {

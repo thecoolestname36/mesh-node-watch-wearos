@@ -16,11 +16,11 @@ import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import io.github.thecoolestname36.meshnode.ui.MapState
 import io.github.thecoolestname36.meshnode.ui.MeshNodeApp
+import io.github.thecoolestname36.meshnode.ui.Talk
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -31,32 +31,31 @@ import kotlinx.coroutines.launch
 import org.meshtastic.sdk.RadioTransport
 
 open class MainActivity : ComponentActivity() {
-    /** Ends the names of the files in which the app keeps things, where one for all radios would mix them up. */
-    protected open val belongsTo = ""
-
-    private val settings by lazy { Settings(getSharedPreferences(localClassName + belongsTo, MODE_PRIVATE)) }
+    private val settings by lazy { Settings(getSharedPreferences(localClassName, MODE_PRIVATE)) }
 
     /** Null in a build for the simulator, which reaches the radio another way. */
     protected open val bluetooth: Bluetooth? by lazy { Bluetooth(this) }
 
-    /** Opens the way to the radio, or null while none is chosen. */
-    protected open val transports: Flow<(() -> RadioTransport)?>
-        get() = settings.radio.map { chosen -> chosen?.let { { bluetooth!!.transport(it.address) } } }
+    /** The radio that is named outside the app, where none can be chosen in it. */
+    protected open val namedRadio: ChosenRadio? = null
+
+    /** Opens the way to the radio at [address]. */
+    protected open fun transport(address: String): RadioTransport = bluetooth!!.transport(address)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val map = MutableStateFlow<MapState>(MapState.Loading)
         lifecycleScope.launch(Dispatchers.IO) { map.value = readMap() } // now, or it would wait until the first screen is drawn
-        val messages = Messages(File(filesDir, "messages$belongsTo"))
-        lifecycleScope.launch(Dispatchers.IO) { messages.keep() }
-        val radio = Radio(messages, settings.fixChannels)
+        namedRadio?.let { if (it.address != settings.radio.value?.address) settings.choose(it) }
+        val current = MutableStateFlow(talkWith(settings.radio.value?.address))
         val isWriting = MutableStateFlow(false)
         lifecycleScope.launch {
-            // Connected only while the app can be seen, or while the input of the watch covers it.
+            // Connected only while the app can be seen, or while the input of the watch covers it, and the user did not disconnect.
             val isInUse = lifecycle.currentStateFlow
                 .combine(isWriting) { state, writing -> writing || state.isAtLeast(Lifecycle.State.STARTED) }
-            isInUse.distinctUntilChanged().combine(transports) { inUse, transport -> transport.takeIf { inUse } }
-                .collectLatest { transport -> if (transport != null) radio.stayConnected(transport) }
+            combine(isInUse, settings.isDisconnected, current) { inUse, isDisconnected, talk -> talk.takeIf { inUse && !isDisconnected } }
+                .distinctUntilChanged()
+                .collectLatest { talk -> talk?.address?.let { talk.radio.stayConnected { transport(it) } } }
         }
         lifecycleScope.launch {
             // Whoever walks away while writing does not come back to say so.
@@ -68,15 +67,26 @@ open class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            radio.mesh.map { it.fixChannels }.distinctUntilChanged().drop(1).collect { settings.fixChannels = it }
+            current.collectLatest { talk ->
+                launch(Dispatchers.IO) { talk.messages.keep() }
+                talk.radio.mesh.map { it.fixChannels }.distinctUntilChanged().drop(1).collect { settings.keepFixChannels(talk.address, it) }
+            }
         }
         val choose = { chosen: ChosenRadio ->
-            if (chosen.address != settings.radio.value?.address) radio.forget()
             settings.choose(chosen)
+            if (chosen.address != current.value.address) current.value = talkWith(chosen.address)
         }
         val maps = SavedMaps(File(filesDir, "maps"))
         val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
-        setContent { MeshNodeApp(map, maps, saveMap, radio, messages, { isWriting.value = it }, settings, bluetooth, choose) }
+        setContent { MeshNodeApp(map, maps, saveMap, current, { isWriting.value = it }, settings, bluetooth, choose) }
+    }
+
+    /** Each radio has its own messages, as in the official app: another one does not know who or what the chats of this one are. */
+    private fun talkWith(address: String?): Talk {
+        val file = File(filesDir, if (address == null) "messages" else "messages $address")
+        if (address != null && !file.exists()) File(filesDir, "messages").renameTo(file) // from when there was one file for all
+        val messages = Messages(file)
+        return Talk(address, Radio(messages, settings.fixChannels(address)), messages)
     }
 
     private fun readMap(): MapState =

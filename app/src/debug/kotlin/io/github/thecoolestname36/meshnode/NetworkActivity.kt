@@ -2,8 +2,7 @@
 package io.github.thecoolestname36.meshnode
 
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import org.meshtastic.sdk.RadioTransport
 import org.meshtastic.sdk.transport.tcp.TcpTransport
 
@@ -17,9 +16,7 @@ class NetworkActivity : MainActivity() {
 
     private val host get() = intent.getStringExtra("host") ?: BuildConfig.RADIO_HOST
 
-    /** Here the radio is not chosen in the app, which would forget the one before. */
-    override val belongsTo get() = " $host"
+    override val namedRadio get() = host.ifEmpty { null }?.let { ChosenRadio(it, "Network radio") }
 
-    override val transports: Flow<(() -> RadioTransport)?>
-        get() = host.let { address -> flowOf(if (address.isEmpty()) null else ({ TcpTransport(address) })) }
+    override fun transport(address: String): RadioTransport = TcpTransport(address)
 }

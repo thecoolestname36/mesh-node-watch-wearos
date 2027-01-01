@@ -204,7 +204,7 @@ class RadioTest {
                 { fake.simulateError(IOException("gone")) }, // the link broke
             )
             news.forEach { happen ->
-                messages.forget()
+                messages.list.value.forEach { messages.remove(it.id) }
                 val link = object : RadioTransport by fake {
                     override suspend fun send(frame: Frame) {
                         fake.send(frame)
@@ -420,7 +420,7 @@ class RadioTest {
             // The first one is what a radio says that does not have our key yet, the second when it cannot decode the message at all.
             listOf(Routing.Error.PKI_UNKNOWN_PUBKEY, Routing.Error.NO_CHANNEL).forEach { error ->
                 listOf(true, false).forEach { wasPassedOn ->
-                    messages.forget()
+                    messages.list.value.forEach { messages.remove(it.id) }
                     radio.send(Chat.With(9), "Just for you")
                     val id = messages.list.first { it.singleOrNull()?.delivery == Delivery.Sent }.single().id
                     if (wasPassedOn) fake.injectRoutingAck(id, fromNode = 7) // the usual order: somebody repeats it first

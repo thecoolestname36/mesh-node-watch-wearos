@@ -26,6 +26,10 @@ object Look {
     /** Clay. */
     val Warning = Color(0xFFDB9270)
 
+    /** The connection is being made, and there is none: the colours of the official app. Each comes with an icon of its own. */
+    val Connecting = Color(0xFFFF8800)
+    val NotConnected = Color(0xFFE05252)
+
     /** How much an idle node still shows. */
     const val IDLE_OPACITY = 0.55f
 

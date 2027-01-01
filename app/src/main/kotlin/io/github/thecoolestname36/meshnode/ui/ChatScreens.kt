@@ -58,10 +58,10 @@ fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding) {
+        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
-                    Text(if (chats.isEmpty()) "No channels yet" else "Chat")
+                    Text(if (chats.isEmpty()) "No channels yet" else "Messages")
                 }
             }
             items(chats) { chat ->
@@ -139,7 +139,7 @@ fun ChatScreen(
             ) { Text("Write") }
         },
     ) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding) {
+        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)

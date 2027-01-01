@@ -85,12 +85,6 @@ class Radio(
         }
     }
 
-    /** For another radio: what this one told is not true for that. */
-    fun forget() {
-        state.value = Mesh()
-        messages.forget()
-    }
-
     /**
      * Sends [text] once, to a whole channel or to one node. What becomes of it shows in [Messages].
      *

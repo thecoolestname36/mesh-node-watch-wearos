@@ -12,12 +12,8 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -48,7 +44,6 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -83,7 +78,6 @@ import io.github.thecoolestname36.meshnode.map.missingAt
 import io.github.thecoolestname36.meshnode.map.readPicture
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
 import io.github.thecoolestname36.meshnode.map.toWorld
-import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Stack
@@ -106,12 +100,9 @@ fun MapScreen(
     hiddenChannels: Set<Int>,
     maxAge: MaxAge,
     now: Int,
-    unread: Int,
     onOpenNode: (Int) -> Unit,
     /** For nodes at the same spot, given one of them. */
     onOpenPlace: (Int) -> Unit,
-    onOpenNodes: () -> Unit,
-    onOpenChat: () -> Unit,
     onSaveMap: (WorldPoint) -> Unit,
 ) {
     val sheets by saved.sheets.collectAsStateWithLifecycle()
@@ -147,28 +138,26 @@ fun MapScreen(
                 saving == Saving.Busy -> "Downloading map"
                 saving == Saving.Failed -> "Download failed"
                 state is MapState.Unreadable -> "Can't read the map"
-                mesh.link == Link.Connecting -> "Connecting to radio"
-                mesh.link == Link.NotConnected -> "Radio not connected"
                 else -> null
             }
             if (line != null) {
                 Text(
                     line,
-                    Modifier.align(Alignment.TopCenter).padding(top = 32.dp).background(Look.Ground, CircleShape)
+                    Modifier.align(Alignment.TopCenter).padding(top = 54.dp).background(Look.Ground, CircleShape) // below the menu button
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     color = Look.Warning,
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
-            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (missing != Missing.Nothing && saving != Saving.Busy) {
+            if (missing != Missing.Nothing && saving != Saving.Busy) {
+                CompactButton(
+                    onClick = { view.centre?.let(onSaveMap) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Look.Black, contentColor = Look.Text),
+                    border = Look.Outline,
+                ) {
                     // Often a rougher map is there already, and looks blurred from this near.
-                    val text = if (missing == Missing.FinerMap) "Download detailed map" else "Download map"
-                    MapButton(text, { view.centre?.let(onSaveMap) })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MapButton("Chat", onOpenChat, badge = unread)
-                    MapButton("Nodes", onOpenNodes)
+                    Text(if (missing == Missing.FinerMap) "Download detailed map" else "Download map")
                 }
             }
         }
@@ -187,26 +176,6 @@ fun MapScreen(
             })
         },
     )
-}
-
-@Composable
-private fun MapButton(text: String, onClick: () -> Unit, badge: Int = 0) = CompactButton(
-    onClick = onClick,
-    colors = ButtonDefaults.buttonColors(containerColor = Look.Black, contentColor = Look.Text),
-    border = Look.Outline,
-) {
-    Text(text)
-    if (badge > 0) {
-        // How many are new, set apart like on a phone: "Chat 20" read as the name of a chat.
-        Text(
-            if (badge > 99) "99+" else badge.toString(),
-            Modifier.padding(start = 6.dp).background(Look.Node, CircleShape).defaultMinSize(minWidth = 20.dp)
-                .padding(horizontal = 5.dp, vertical = 1.dp).semantics { contentDescription = "$badge new" },
-            color = Look.Ground,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelMedium,
-        )
-    }
 }
 
 /** Dots that would cover each other on the map. */
@@ -304,7 +273,6 @@ private fun FieldView(
     }
     val drawn by remember { derivedStateOf { dots.drawn(reach.toDouble()) } }
     val text = rememberTextMeasurer(cacheSize = 256) // two for each dot, or it forgets each of them before its next turn
-    val window = LocalView.current
 
     Canvas(
         Modifier
@@ -319,14 +287,7 @@ private fun FieldView(
             }
             .requestFocusOnHierarchyActive()
             .focusable()
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    // Android closes the app on a swipe to the right, and now and then sees one in a drag of the map before
-                    // the map does. So a touch belongs to the map from its start. The watch's button leaves the app.
-                    awaitFirstDown(requireUnconsumed = false)
-                    window.parent?.requestDisallowInterceptTouchEvent(true)
-                }
-            }
+            .claimTouches() // the watch's button leaves the app
             .pointerInput(Unit) { detectMoves(view::move) }
             .pointerInput(Unit) {
                 detectTapGestures { tap ->

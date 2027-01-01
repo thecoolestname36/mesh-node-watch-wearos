@@ -9,7 +9,6 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ScreenScaffold
@@ -27,50 +26,23 @@ import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.shown
 import io.github.thecoolestname36.meshnode.radio.stacks
 
-/** The nodes that the map can show, nearest first, and the way to what the map shows and to another radio. */
+/** The nodes that the map can show, nearest first. */
 @Composable
 fun NodesScreen(
     mesh: Mesh,
     hiddenChannels: Set<Int>,
-    maxAge: MaxAge,
     now: Int,
-    radioName: String?,
     onOpenNode: (Int) -> Unit,
-    onOpenFilter: () -> Unit,
-    onOpenRadio: (() -> Unit)?,
 ) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     val nodes = mesh.nearestFirst(mesh.shown(hiddenChannels))
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding) {
+        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     // Without an own place no distance is known.
                     Text(if (nodes.isEmpty()) "No nodes" else if (mesh.own?.fix != null) "Nearest first" else "Last heard first")
-                }
-            }
-            item {
-                val off = mesh.channels.count { it.index in hiddenChannels }
-                val offText = if (off == 0) "" else if (off == 1) ", 1 channel off" else ", $off channels off"
-                Button(
-                    onClick = onOpenFilter,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
-                    secondaryLabel = { Text(maxAgeText(maxAge) + offText) },
-                    label = { Text("Show on map") },
-                )
-            }
-            if (onOpenRadio != null) {
-                item {
-                    FilledTonalButton(
-                        border = Look.Outline,
-                        onClick = onOpenRadio,
-                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                        transformation = SurfaceTransformation(shape),
-                        secondaryLabel = radioName?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                        label = { Text("Radio") },
-                    )
                 }
             }
             items(nodes, key = { it.num }) { node ->
@@ -88,7 +60,7 @@ fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, 
     val spot = mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)).find { stack -> stack.members.any { it.num == num } }
     val nodes = spot?.members.orEmpty().sortedByDescending { it.fix?.time }
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding) {
+        TransformingLazyColumn(state = list, contentPadding = padding.belowMenu()) {
             item {
                 ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
                     Text("${nodes.size} at this place")

@@ -18,6 +18,9 @@ what was changed.
 | `test`: `map/GroundOverlayCorners.kt` | `feature/map/src/.../kml/GroundOverlayCorners.kt` |
 | `test`: `map/MapFileTest.kt` | `feature/map/test/.../kml/KmlGroundOverlayTest.kt` |
 
+The icons `ic_*.xml` in `app/src/main/res/drawable/`, all but `ic_menu.xml`, are [Material Symbols](https://github.com/google/material-design-icons)
+by Google, Apache License 2.0, as they are in Meshtastic-Android.
+
 ## Trademark
 
 Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic software components are released under various

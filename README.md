@@ -62,19 +62,22 @@ the place, zoom in and press "Download map" or "Download detailed map".
 
 | To do this | Do that |
 | --- | --- |
+| Get to another page | The button at the top opens the menu, with the same pages as the official app. The X closes it again |
+| See whether your radio is connected | The same button, on every page: green with the Bluetooth sign is connected, orange with arrows is connecting, red with a crossed-out radio is not connected |
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
 | Go back to yourself | Tap an empty spot on the map |
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
-| Read about a node | Tap its dot, or press "Nodes" |
-| Write in a channel | "Chat", pick the channel, "Write" |
+| Read about a node | Tap its dot, or pick it under "Nodes" |
+| Write in a channel | "Messages", pick the channel, "Write" |
 | Write to one person | Open the node, "Direct messages", "Write" |
 | See who is behind a bubble with a number | Tap it: the map moves closer |
 | See who else is at one spot | A number next to a name counts the nodes within about 16 ft. Tap the dot for all of them |
 | See how exact a place is | A circle means that the node shares only roughly where it is: somewhere inside |
-| Choose how old positions may be | "Nodes", "Show on map", "Positions from". At first it is the last day |
-| Hide a channel from the map | "Nodes", "Show on map" |
-| Change to another radio | "Nodes", "Radio" |
+| Choose how old positions may be | "Settings", "Positions from". At first it is the last day |
+| Hide a channel from the map | "Settings", "Channels on map" |
+| Let your phone use the radio | "Connect", "Disconnect". The watch leaves the radio alone until you press "Connect" there. Disconnect the phone first |
+| Change to another radio, or pair one | "Connect", "Other radios". Each radio keeps its own messages |
 | Go back one screen | Swipe to the right |
 | Leave the app | Press the watch's button. A swipe on the map moves the map and never closes the app |
 
@@ -119,7 +122,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 | It keeps saying "Connecting to radio" | Give it 20 seconds. If it stays that way, check that the radio is on and near, and that no phone is connected to it. A radio that was reset has forgotten your watch: remove it in the watch's own Bluetooth settings, open Mesh Node again, and type the PIN. |
 | Your own dot is missing | The radio has no GPS signal yet, or no GPS. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
-| Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Nodes", "Show on map", "Positions from". Or their channel is switched off there. |
+| Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Settings", "Positions from". Or their channel is switched off there. |
 | The map is blurred | You are looking at a rougher map from close up. Press "Download detailed map". |
 | "Download failed" | The watch has no internet at the moment. |
 

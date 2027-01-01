@@ -70,6 +70,7 @@ the place, zoom in and press "Download map" or "Download detailed map".
 | Get to another page | The button at the bottom opens the menu, with the same pages as the official app. The X closes it again |
 | See whether your radio is connected | The same button, on every page: green with the Bluetooth sign is connected, orange with arrows is connecting, red with a crossed-out radio is not connected |
 | See why connecting takes a while | The map says what the radio is sending: "Loading radio config", then "Loading node list". "Connect" shows every step |
+| See the nodes before the radio has told them | The app shows those of the last time at once, with the age of each place, and brings them up to date once it is connected. After "Disconnect" they are hidden until you connect again |
 | Start a stopwatch or a timer | Tap the clock. Tap it again to pause, reset or remove them. They show below the clock, and go on while the app is closed |
 | Know when a timer is done | It flashes orange below the clock. There is no sound or vibration, and nothing outside the app |
 | Zoom | Turn the bezel, or pinch |
@@ -148,8 +149,9 @@ Tap one of the last three to send it again. The app never does that by itself.
 ## Privacy
 
 Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write, the emojis
-that you give, the waypoints that you share, change or delete, and your name and key when you press "Request user info". The watch keeps the messages, the waypoints and the last place of your
-radio, until you remove that radio under "Connect". It uses the internet for one thing: when you download a map, the server of the U.S.
+that you give, the waypoints that you share, change or delete, and your name and key when you press "Request user info". The watch keeps the messages, the waypoints, the
+last place of your radio, and the nodes that it knows with their names and places,
+and the names of its channels, until you remove that radio under "Connect". It uses the internet for one thing: when you download a map, the server of the U.S.
 Geological Survey learns roughly which area you asked for. The app does not ask for your location or your microphone.
 
 ## Your own map

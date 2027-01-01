@@ -100,6 +100,14 @@ class Radio(
             lastWaypoint = WaypointSent(it.id.raw, isReceipt = false)
         }
 
+    /** Shows what is [known] from the last time, unless the radio has told its nodes already. */
+    fun remember(known: Nodes.Known) = state.update { mesh ->
+        if (mesh.nodes.isNotEmpty()) return@update mesh
+        // The own place is kept by itself, and more often.
+        val nodes = known.nodes.mapValues { (num, node) -> if (num == known.ownNum) node.copy(fix = mesh.ownFix ?: node.fix) else node }
+        mesh.copy(ownNum = mesh.ownNum ?: known.ownNum, nodes = nodes, channels = known.channels, isFromBefore = true)
+    }
+
     /**
      * Connects and stays connected until it is cancelled. What was read stays in [mesh].
      *

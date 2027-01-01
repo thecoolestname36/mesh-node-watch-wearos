@@ -18,7 +18,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | Folder | What is in it |
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
-| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (the texts of one radio and their file), `Thread` (which message a reply or a reaction belongs to), `Waypoints` (those of one radio and their file), `Kept` (files written whole or not at all), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
+| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (the texts of one radio and their file), `Thread` (which message a reply or a reaction belongs to), `Waypoints` (those of one radio and their file), `Nodes` (the file with the nodes of the last time), `Kept` (files written whole or not at all), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
 | `settings/` | `Settings`: the radios that were added, the one in use, whether the user disconnected it, what belongs to each (name, channel switches, last place), and how old a position may be, in SharedPreferences |
 | `time/` | `Clocks`: the stopwatch and the timer, as the moment when they were started, so nothing has to run |
@@ -59,6 +59,11 @@ watch may share its own GPS from the background.
 - The internet is used by `SavedMaps` only, and only after the user asked for a map.
 - No location permission and no microphone permission. The own place comes from the radio's GPS. Its last one is kept for each radio, and
   goes when the radio is removed, like its messages.
+- The nodes of each radio are kept too, with names and places, as the official app does, and go when it is removed. They show until the radio
+  has told its own, which then replace them all. Only the place of a node stays when the radio tells it without one, as in the official
+  app: firmware 2.8 tells the places later. The channels are kept with them, without their keys, for the switches of the map.
+  `Mesh.isFromBefore` marks all this; what is marked is never written back, nor is the name of the radio taken from it. Never as if they were news: the age of each place shows, and the button is orange.
+  After "Disconnect" the map and the node list show only the own one, much as there, but the file stays, and so do the names in the chats.
 - The repository is public: no real node names, positions, addresses, keys or private maps, not in tests or commit
   messages either. Look at the whole diff for them before a commit.
 
@@ -118,6 +123,9 @@ Tests have names that say what must be true. These guard the rules above, so do 
 - `ThreadTest`: `when two messages have the same number nobody knows which one is meant`
 - `WaypointsTest`: `a stranger on another channel cannot move or delete one of ours`, `a locked one can be changed or deleted by its owner only`,
   `what strangers send does not push out the waypoints of friends, nor does what is over`
+- `NodesTest`: `a start without a connection does not lose them`, `closing the app while it is connected writes them`, in `ShownTest`
+  `a channel that is switched off stays so for the nodes of the last time`, and in `RadioTest` `the nodes of the last time show until the radio has told
+  its own, and not after that`
 - `KeptTest`: `what is deleted while it is being written does not come back`
 - `RadioTest`, for waypoints: `a waypoint goes out once, to those it is shared with only, and so does its end`,
   `a waypoint too soon after another does not go to the radio, which would drop it without a word`,

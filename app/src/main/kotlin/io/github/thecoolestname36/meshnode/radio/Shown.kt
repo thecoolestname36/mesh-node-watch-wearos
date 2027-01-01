@@ -82,3 +82,9 @@ fun Mesh.bearingTo(place: LatLng): Double? = own?.fix?.let { PositionUtils.beari
 
 /** In metres on the ground. The nearest zoom of the map shows 20 from side to side, so whoever is further away can be told apart. */
 private const val SPOT = 5.0
+
+/**
+ * What the map and the node list show. As in the official app there are no other nodes once the user disconnected the radio, for nobody is
+ * followed any more. They are kept, and show again with "Connect". The own one stays, at its last place.
+ */
+fun Mesh.shownWhen(isDisconnected: Boolean): Mesh = if (isDisconnected) copy(nodes = nodes.filterKeys { it == ownNum }) else this

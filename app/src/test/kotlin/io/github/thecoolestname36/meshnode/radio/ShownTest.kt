@@ -2,6 +2,7 @@
 package io.github.thecoolestname36.meshnode.radio
 
 import org.meshtastic.sdk.LatLng
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -87,4 +88,25 @@ class ShownTest {
 
     private fun node(num: Int, latitude: Double?, heard: Int = 0) =
         Node(num, "n$num", "node $num", null, 0f, null, false, heard, latitude?.let { Fix(LatLng(it, -30.0), 1) })
+
+    @Test
+    fun `a channel that is switched off stays so for the nodes of the last time`() {
+        fun node(num: Int) = Node(num, "N$num", "Node $num", null, 0f, null, false, 0, Fix(LatLng(45.0, -30.0), 900))
+        val channels = listOf(0, 1).map { MeshChannel(it, "Channel $it", true, LocationSharing.Precise) }
+        val radio = Radio(Messages(File("does/not/exist")), Waypoints(File("does/not/exist")), fixChannels = mapOf(8 to 0, 9 to 1))
+        radio.remember(Nodes.Known(ownNum = 7, listOf(7, 8, 9).associateWith(::node), channels))
+        assertEquals(listOf(8), radio.mesh.value.shown(hidden = setOf(1)).map { it.num })
+        assertEquals(listOf(8, 9), radio.mesh.value.shown(hidden = emptySet()).map { it.num })
+    }
+
+    @Test
+    fun `after the user disconnected only the own node shows, at its last place`() {
+        val here = Fix(LatLng(45.0, -30.0), 900)
+        val own = Node(7, "ME", "Me", null, 0f, null, false, 1000, here)
+        val mesh = Mesh(ownNum = 7, nodes = mapOf(7 to own, 9 to own.copy(num = 9)), ownFix = here)
+        assertEquals(mesh, mesh.shownWhen(isDisconnected = false))
+        val shown = mesh.shownWhen(isDisconnected = true)
+        assertEquals(setOf(7), shown.nodes.keys)
+        assertEquals(here, shown.own?.fix)
+    }
 }

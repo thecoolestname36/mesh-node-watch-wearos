@@ -68,6 +68,16 @@ class MeshTest {
     }
 
     @Test
+    fun `a node of the last time keeps its place when the radio tells it without one, as in the official app, but is gone when it is not told`() {
+        val last = Mesh().after(ready(node(OWN, "ME"), node(5, "ACE", position(45.0, -30.0, 500)), node(6, "FOX"))).copy(isFromBefore = true)
+        val told = last.after(ready(node(OWN, "ME"), node(5, "ACE")))
+
+        assertEquals(500, told.nodes.getValue(5).fix?.time)
+        assertEquals(setOf(OWN, 5), told.nodes.keys)
+        assertEquals(false, told.isFromBefore)
+    }
+
+    @Test
     fun `asking for the list again moves the own node and leaves the others alone`() {
         val mesh = Mesh()
             .after(ready(node(OWN, "ME", position(45.0, -30.0, time = 100)), node(OTHER, "ANN", position(45.1, -30.0, 90))))

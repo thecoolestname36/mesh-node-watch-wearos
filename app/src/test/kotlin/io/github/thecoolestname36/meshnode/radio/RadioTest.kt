@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -45,6 +46,7 @@ import org.meshtastic.proto.ToRadio
 import org.meshtastic.proto.User
 import org.meshtastic.proto.Waypoint
 import org.meshtastic.sdk.Frame
+import org.meshtastic.sdk.LatLng
 import org.meshtastic.sdk.NodeId
 import org.meshtastic.sdk.RadioTransport
 import org.meshtastic.sdk.TransportIdentity
@@ -394,6 +396,28 @@ class RadioTest {
             radioSide.cancelAndJoin()
             connection.cancelAndJoin()
             assertEquals(Link.NotConnected, radio.mesh.value.link)
+        }
+    }
+
+    @Test
+    fun `the nodes of the last time show until the radio has told its own, and not after that`() = runBlocking {
+        withTimeout(20.seconds) {
+            fun node(num: Int) = Node(num, "N$num", "Node $num", null, 0f, null, false, 0, Fix(LatLng(45.0, -30.0), 900))
+            val known = Nodes.Known(ownNum = 7, listOf(7, 9).associateWith(::node), channels = emptyList())
+            val here = Fix(LatLng(45.5, -30.5), 1000)
+            val radio = Radio(messages, waypoints, ownFix = here)
+            radio.remember(known)
+            assertEquals(setOf(7, 9), radio.mesh.value.nodes.keys)
+            assertEquals(here, radio.mesh.value.own?.fix, "the newer one")
+            assertTrue(radio.mesh.value.isFromBefore)
+
+            val connection = launch { radio.stayConnected { fake } }
+            val mesh = radio.mesh.first { it.link == Link.Connected && 9 !in it.nodes }
+            assertEquals(here, mesh.ownFix)
+            assertFalse(mesh.isFromBefore)
+            radio.remember(known) // read too late
+            assertEquals(mesh.nodes.keys, radio.mesh.value.nodes.keys)
+            connection.cancelAndJoin()
         }
     }
 

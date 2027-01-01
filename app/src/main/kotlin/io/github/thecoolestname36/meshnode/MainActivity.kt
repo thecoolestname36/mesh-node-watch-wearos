@@ -13,6 +13,7 @@ import io.github.thecoolestname36.meshnode.map.readFieldMap
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.Kept
 import io.github.thecoolestname36.meshnode.radio.Messages
+import io.github.thecoolestname36.meshnode.radio.Nodes
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.radio.Waypoints
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -78,6 +80,10 @@ open class MainActivity : ComponentActivity() {
             current.collectLatest { talk ->
                 launch(Dispatchers.IO) { talk.messages.keep() }
                 launch(Dispatchers.IO) { talk.waypoints.keep() }
+                launch(Dispatchers.IO) {
+                    talk.nodes.read()?.let(talk.radio::remember) // here, because hundreds of them would hold up the first picture
+                    talk.nodes.keep(talk.radio.mesh)
+                }
                 launch {
                     val isKnown = talk.radio.mesh.value.ownFix != null
                     talk.radio.mesh.mapNotNull { it.ownFix }.distinctUntilChanged().drop(if (isKnown) 1 else 0).conflate()
@@ -87,7 +93,8 @@ open class MainActivity : ComponentActivity() {
                         }
                 }
                 launch {
-                    talk.radio.mesh.mapNotNull { it.own?.longName?.ifBlank { null } }.distinctUntilChanged()
+                    // Not the name of the last time: the radio may have a new one since.
+                    talk.radio.mesh.filterNot { it.isFromBefore }.mapNotNull { it.own?.longName?.ifBlank { null } }.distinctUntilChanged()
                         .collect { name -> talk.address?.let { settings.rename(it, name) } }
                 }
                 talk.radio.mesh.map { it.fixChannels }.distinctUntilChanged().drop(1).collect { settings.keepFixChannels(talk.address, it) }
@@ -104,9 +111,11 @@ open class MainActivity : ComponentActivity() {
                 current.value = talkWith(null)
                 before.messages.delete() // what is being written at this moment too
                 before.waypoints.delete()
+                before.nodes.delete()
             } else {
                 Kept(messagesOf(address)).delete()
                 Kept(waypointsOf(address)).delete()
+                Kept(nodesOf(address)).delete()
             }
         }
         val clocks = Clocks(getSharedPreferences("clocks", MODE_PRIVATE))
@@ -121,12 +130,14 @@ open class MainActivity : ComponentActivity() {
         if (address != null && !file.exists()) File(filesDir, "messages").renameTo(file) // from when there was one file for all
         val messages = Messages(file)
         val waypoints = Waypoints(waypointsOf(address))
-        return Talk(address, Radio(messages, waypoints, settings.fixChannels(address), settings.ownFix(address)), messages, waypoints)
+        return Talk(address, Radio(messages, waypoints, settings.fixChannels(address), settings.ownFix(address)), messages, waypoints, Nodes(nodesOf(address)))
     }
 
     private fun messagesOf(address: String?) = File(filesDir, if (address == null) "messages" else "messages $address")
 
     private fun waypointsOf(address: String?) = File(filesDir, if (address == null) "waypoints" else "waypoints $address")
+
+    private fun nodesOf(address: String?) = File(filesDir, if (address == null) "nodes" else "nodes $address")
 
     private fun readMap(): MapState =
         readFieldMap { assets.open("map.kmz") }?.let(MapState::Ready) ?: MapState.Unreadable

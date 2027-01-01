@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Messages
+import io.github.thecoolestname36.meshnode.radio.Nodes
 import io.github.thecoolestname36.meshnode.radio.Radio
 import io.github.thecoolestname36.meshnode.radio.Waypoints
 import io.github.thecoolestname36.meshnode.radio.at
@@ -55,6 +57,7 @@ import io.github.thecoolestname36.meshnode.radio.channelForWaypoint
 import io.github.thecoolestname36.meshnode.radio.newWaypoint
 import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.ownReaction
+import io.github.thecoolestname36.meshnode.radio.shownWhen
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import io.github.thecoolestname36.meshnode.time.Clocks
@@ -64,7 +67,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.meshtastic.sdk.newWaypointId
 
 /** What the app has of one radio: the mesh that it tells of, and the messages and the waypoints that came through it. */
-class Talk(val address: String?, val radio: Radio, val messages: Messages, val waypoints: Waypoints)
+class Talk(val address: String?, val radio: Radio, val messages: Messages, val waypoints: Waypoints, val nodes: Nodes)
 
 /** The pages, what opens from them, and the menu over them. */
 @Composable
@@ -96,6 +99,7 @@ fun MeshNodeApp(
     val radios by settings.radios.collectAsStateWithLifecycle()
     val chosen by settings.radio.collectAsStateWithLifecycle()
     val isDisconnected by settings.isDisconnected.collectAsStateWithLifecycle()
+    val followed by remember { derivedStateOf { mesh.shownWhen(isDisconnected) } } // a state too, or the screens would keep the first one
     val now by secondsSince1970()
     val context = LocalContext.current
     val requestInfo = { num: Int ->
@@ -140,7 +144,7 @@ fun MeshNodeApp(
                     val openNode = { num: Int -> screens.navigate("node/$num") }
                     composable(Page.Map.route) {
                         MapScreen(
-                            map, savedMaps, sheets, mesh, hidden, maxAge, now,
+                            map, savedMaps, sheets, followed, hidden, maxAge, now,
                             pins = remember(pins, showsWaypoints, hidden, now) { if (showsWaypoints) pins.onMap(hidden, now) else emptyList() },
                             openNode,
                             onOpenPin = { pin ->
@@ -203,7 +207,7 @@ fun MeshNodeApp(
                             screens.popBackStack(Page.Map.route, inclusive = false)
                         }
                     }
-                    composable(Page.Nodes.route) { NodesScreen(mesh, hidden, now, openNode) }
+                    composable(Page.Nodes.route) { NodesScreen(followed, hidden, now, openNode) }
                     composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
                         PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
                     }

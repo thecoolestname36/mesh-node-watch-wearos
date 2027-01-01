@@ -31,6 +31,8 @@ data class Mesh(
     val courses: Map<Int, Course> = emptyMap(),
     /** Where our radio was when it last said so, also before the app was started. Without a GPS signal it says nothing. */
     val ownFix: Fix? = null,
+    /** Whether the nodes and channels are still those of the last time, see [Radio.remember]. */
+    val isFromBefore: Boolean = false,
 ) {
     val own: Node? get() = nodes[ownNum]
 
@@ -98,6 +100,7 @@ fun Mesh.after(event: RadioSessionEvent): Mesh = when (event) {
             nodes = event.nodes.values.associate { it.num to it.toNode(nodes[it.num]) },
             channels = event.channels.orEmpty().toMeshChannels(lora),
             fixChannels = fixChannels.filterKeys { NodeId(it) in event.nodes },
+            isFromBefore = false,
         ).withOwnFix()
     }
 

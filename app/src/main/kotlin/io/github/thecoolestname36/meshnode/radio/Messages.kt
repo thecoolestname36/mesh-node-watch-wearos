@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,10 +10,6 @@ import kotlinx.coroutines.flow.update
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.sdk.NodeId
-import java.io.DataInputStream
-import java.io.DataOutputStream
-import java.io.File
-import java.io.IOException
 
 /** Where messages belong together: a channel, by its index, or the node at the other end of direct messages, by its number. */
 sealed interface Chat {
@@ -83,18 +80,12 @@ class Messages(private val file: File) {
     /** The news can come in any order, so what is known already is not taken back by something that says less. */
     fun setDelivery(id: Int, delivery: Delivery) = all.update { messages ->
         messages.map { message ->
-            val isNews = when (delivery) {
-                Delivery.Delivered -> true
-                Delivery.Refused -> message.delivery != Delivery.Delivered
-                Delivery.Heard -> message.delivery != Delivery.Delivered && message.delivery != Delivery.Refused
-                else -> message.delivery == Delivery.Sending || message.delivery == Delivery.Sent
-            }
-            if (message.id == id && message.isOwn && isNews) message.copy(delivery = delivery) else message
+            if (message.id == id && message.isOwn && delivery.isNewsAfter(message.delivery)) message.copy(delivery = delivery) else message
         }
     }
 
     /** The connection has ended, so nothing more will be heard of what was on its way. */
-    fun settle() = all.update { messages -> messages.map(Message::settled) }
+    fun settle() = all.update { messages -> messages.map { it.copy(delivery = it.delivery.settled()) } }
 
     fun markRead(chat: Chat) = all.update { messages ->
         messages.map { if (it.chat == chat && !it.isRead) it.copy(isRead = true) else it }
@@ -105,58 +96,43 @@ class Messages(private val file: File) {
 
     /** Writes every change to the file, until it is cancelled. */
     suspend fun keep() = all.filter { it != inFile }.collect { messages ->
-        val unfinished = File(file.path + ".new")
-        try {
-            val stream = unfinished.outputStream()
-            DataOutputStream(stream.buffered()).use { out ->
-                out.writeInt(FORMAT)
-                out.writeInt(messages.size)
-                messages.forEach {
-                    out.writeInt(it.id)
-                    out.writeBoolean(it.chat is Chat.With)
-                    out.writeInt(if (it.chat is Chat.With) it.chat.node else (it.chat as Chat.InChannel).index)
-                    out.writeInt(it.from)
-                    out.writeUTF(it.text)
-                    out.writeInt(it.time)
-                    out.writeUTF(it.delivery.name)
-                    out.writeBoolean(it.isRead)
-                    out.writeInt(it.replyTo)
-                    out.writeBoolean(it.isReaction)
-                }
-                out.flush()
-                stream.fd.sync() // or a battery that dies now could leave an empty file under the good name
+        val isKept = file.replaceWith { out ->
+            out.writeInt(FORMAT)
+            out.writeInt(messages.size)
+            messages.forEach {
+                out.writeInt(it.id)
+                out.writeChat(it.chat)
+                out.writeInt(it.from)
+                out.writeUTF(it.text)
+                out.writeInt(it.time)
+                out.writeUTF(it.delivery.name)
+                out.writeBoolean(it.isRead)
+                out.writeInt(it.replyTo)
+                out.writeBoolean(it.isReaction)
             }
-            if (unfinished.renameTo(file)) inFile = messages
-        } catch (_: IOException) {
-            // The watch is full. The messages stay until the app is closed.
         }
+        if (isKept) inFile = messages // else the messages stay until the app is closed
     }
 
-    private fun read(): List<Message> = try {
-        DataInputStream(file.inputStream().buffered()).use { from ->
-            val format = from.readInt()
-            if (format != FORMAT && format != WITHOUT_REPLIES) return emptyList()
-            val count = from.readInt()
-            if (count !in 0..KEPT) return emptyList() // damaged, and could ask for more memory than there is
-            List(count) {
-                Message(
-                    id = from.readInt(),
-                    chat = if (from.readBoolean()) Chat.With(from.readInt()) else Chat.InChannel(from.readInt()),
-                    from = from.readInt(),
-                    text = from.readUTF(),
-                    time = from.readInt(),
-                    delivery = Delivery.valueOf(from.readUTF()),
-                    isRead = from.readBoolean(),
-                    replyTo = if (format == FORMAT) from.readInt() else 0,
-                    isReaction = format == FORMAT && from.readBoolean(),
-                ).settled()
-            }
+    private fun read(): List<Message> = file.readWhole { from ->
+        val format = from.readInt()
+        if (format != FORMAT && format != WITHOUT_REPLIES) return@readWhole null
+        val count = from.readInt()
+        if (count !in 0..KEPT) return@readWhole null // damaged, and could ask for more memory than there is
+        List(count) {
+            Message(
+                id = from.readInt(),
+                chat = from.readChat(),
+                from = from.readInt(),
+                text = from.readUTF(),
+                time = from.readInt(),
+                delivery = Delivery.valueOf(from.readUTF()),
+                isRead = from.readBoolean(),
+                replyTo = if (format == FORMAT) from.readInt() else 0,
+                isReaction = format == FORMAT && from.readBoolean(),
+            ).let { it.copy(delivery = it.delivery.settled()) }
         }
-    } catch (_: IOException) { // also when there is no file yet
-        emptyList()
-    } catch (_: IllegalArgumentException) {
-        emptyList()
-    }
+    }.orEmpty()
 
     private companion object {
         const val FORMAT = 3
@@ -168,11 +144,20 @@ class Messages(private val file: File) {
 val Message.isOwn get() = delivery != Delivery.Received
 
 /** Whether it can be sent again: it did not get through, or nobody knows. */
-val Message.canRepeat get() = delivery == Delivery.NotSent || delivery == Delivery.Unconfirmed || delivery == Delivery.Refused
+val Message.canRepeat get() = delivery.canRepeat
 
-/** Whether the radio still got a message that was on its way to it is not known either. */
-private fun Message.settled() =
-    if (delivery == Delivery.Sending || delivery == Delivery.Sent) copy(delivery = Delivery.Unconfirmed) else this
+val Delivery.canRepeat get() = this == Delivery.NotSent || this == Delivery.Unconfirmed || this == Delivery.Refused
+
+/** Whether the radio still got something that was on its way to it is not known either. */
+internal fun Delivery.settled() = if (this == Delivery.Sending || this == Delivery.Sent) Delivery.Unconfirmed else this
+
+/** News can come in any order, so what is known already is not taken back by something that says less. */
+internal fun Delivery.isNewsAfter(before: Delivery) = when (this) {
+    Delivery.Delivered -> true
+    Delivery.Refused -> before != Delivery.Delivered
+    Delivery.Heard -> before != Delivery.Delivered && before != Delivery.Refused
+    else -> before == Delivery.Sending || before == Delivery.Sent
+}
 
 /**
  * The channels, then the nodes that wrote to us or we to them, the latest first. A channel that the radio no longer has, or
@@ -212,11 +197,14 @@ fun MeshPacket.textMessage(ownNum: Int?, now: Int): Message? {
     )
 }
 
-/** What fits in one message: the start of [text], cut between two characters. The official apps have the same limit. */
-fun fitMessage(text: String): String {
-    var end = text.length
-    while (text.substring(0, end).encodeToByteArray().size > MESSAGE_BYTES) end = text.offsetByCodePoints(end, -1)
-    return text.substring(0, end)
+/** What fits in one message. The official apps have the same limit. */
+fun fitMessage(text: String): String = text.fit(MESSAGE_BYTES)
+
+/** The start of it, cut between two characters. */
+internal fun String.fit(bytes: Int): String {
+    var end = length
+    while (substring(0, end).encodeToByteArray().size > bytes) end = offsetByCodePoints(end, -1)
+    return substring(0, end)
 }
 
 private const val MESSAGE_BYTES = 200

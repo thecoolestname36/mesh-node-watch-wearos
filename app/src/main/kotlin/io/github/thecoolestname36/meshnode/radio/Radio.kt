@@ -31,6 +31,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.FromRadio
@@ -38,6 +39,7 @@ import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.QueueStatus
 import org.meshtastic.proto.Routing
+import org.meshtastic.proto.Waypoint
 import org.meshtastic.sdk.AdminResult
 import org.meshtastic.sdk.ChannelIndex
 import org.meshtastic.sdk.ConnectionState
@@ -66,6 +68,7 @@ import org.meshtastic.sdk.sendDirectMessageEncrypted
  */
 class Radio(
     private val messages: Messages,
+    private val waypoints: Waypoints,
     fixChannels: Map<Int, Int> = emptyMap(),
     ownFix: Fix? = null,
     private val refreshEvery: Duration = 10.seconds,
@@ -114,7 +117,8 @@ class Radio(
                 handle = when (chat) {
                     is Chat.InChannel if isReaction -> client.sendReaction(text, channel = ChannelIndex(chat.index), replyId = replyTo)
                     is Chat.InChannel -> client.sendText(text, channel = ChannelIndex(chat.index), replyId = replyTo)
-                    is Chat.With if replyTo != 0 -> client.sendPrivateAnswer(chat.node, text, replyTo, isReaction)
+                    is Chat.With if replyTo != 0 ->
+                        client.send(chat, PortNum.TEXT_MESSAGE_APP, text.encodeUtf8(), replyTo, isOnlyEmoji = isReaction)
                     is Chat.With -> client.sendDirectMessageEncrypted(NodeId(chat.node), text)
                 }
             } catch (_: MeshtasticException) {
@@ -123,6 +127,48 @@ class Radio(
                 add(handle?.id?.raw ?: Random.nextInt(), if (handle == null) Delivery.NotSent else Delivery.Sending)
             }
             handle?.let { follow(it) }
+        }
+    }
+
+    /** Sends [waypoint] once, new or changed, to those who are in [chat]. What becomes of it shows in [Waypoints]. */
+    fun sendWaypoint(chat: Chat, waypoint: Waypoint) {
+        fun put(packet: Int, delivery: Delivery) =
+            waypoints.put(Pin(waypoint, chat, from = state.value.ownNum ?: 0, time = secondsSince1970(), packet, delivery))
+        val (client, scope) = open ?: (null to null)
+        if (client == null || scope?.isActive != true) {
+            put(Random.nextInt(), Delivery.NotSent)
+            return
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { // as in send
+            var handle: MessageHandle? = null
+            try {
+                handle = client.send(chat, PortNum.WAYPOINT_APP, Waypoint.ADAPTER.encodeByteString(waypoint))
+            } catch (_: MeshtasticException) {
+                // Not connected at this moment.
+            } finally {
+                put(handle?.id?.raw ?: Random.nextInt(), if (handle == null) Delivery.NotSent else Delivery.Sending)
+            }
+            handle?.let { follow(it) }
+        }
+    }
+
+    /**
+     * Deletes [pin] for everybody who has it, the way the official app does it: as a change, after which it is over. It stays here when
+     * that could not be sent, and then [onFailed] is called.
+     */
+    fun deleteWaypoint(pin: Pin, onFailed: () -> Unit) {
+        val (client, scope) = open ?: (null to null)
+        if (client == null || scope?.isActive != true) return onFailed()
+        scope.launch {
+            val over = pin.waypoint.newBuilder().also { it.expire = 1 }.build()
+            val hasFailed = try {
+                val handle = client.send(pin.chat, PortNum.WAYPOINT_APP, Waypoint.ADAPTER.encodeByteString(over))
+                // A radio that does not take it says so at once.
+                withTimeoutOrNull(3.seconds) { handle.state.first { it is SendState.Failed && it.reason !in OPEN_END } } != null
+            } catch (_: MeshtasticException) {
+                true
+            }
+            if (hasFailed) onFailed() else waypoints.remove(pin.key)
         }
     }
 
@@ -157,7 +203,12 @@ class Radio(
 
     /** The radio says that it took a message. The SDK calls one sent as soon as it is on its way to the radio. */
     private fun note(receipt: QueueStatus) {
-        if (receipt.res == TAKEN || receipt.res == TAKEN_WITHOUT_RADIO) messages.setDelivery(receipt.mesh_packet_id, Delivery.Sent)
+        if (receipt.res == TAKEN || receipt.res == TAKEN_WITHOUT_RADIO) setDelivery(receipt.mesh_packet_id, Delivery.Sent)
+    }
+
+    private fun setDelivery(packet: Int, delivery: Delivery) {
+        messages.setDelivery(packet, delivery)
+        waypoints.setDelivery(packet, delivery)
     }
 
     /**
@@ -165,13 +216,15 @@ class Radio(
      * for one node, and then no longer tells that this node could not read it.
      */
     private fun note(report: MeshEvent.RoutingReport) {
-        val message = messages.list.value.find { it.id == report.requestId.raw && it.isOwn } ?: return
-        val isFromReceiver = message.chat == Chat.With(report.from.raw)
+        val packet = report.requestId.raw
+        val chat = messages.list.value.find { it.id == packet && it.isOwn }?.chat
+            ?: waypoints.list.value.find { it.packet == packet && it.isOwn }?.chat ?: return
+        val isFromReceiver = chat == Chat.With(report.from.raw)
         when {
-            isFromReceiver -> messages.setDelivery(message.id, if (report.isAck) Delivery.Delivered else Delivery.Refused)
-            report.isAck -> messages.setDelivery(message.id, Delivery.Heard)
+            isFromReceiver -> setDelivery(packet, if (report.isAck) Delivery.Delivered else Delivery.Refused)
+            report.isAck -> setDelivery(packet, Delivery.Heard)
             // What else our radio could not do comes in follow. But nobody follows a text that was written on the radio itself.
-            report.error == Routing.Error.MAX_RETRANSMIT -> messages.setDelivery(message.id, Delivery.Unconfirmed)
+            report.error == Routing.Error.MAX_RETRANSMIT -> setDelivery(packet, Delivery.Unconfirmed)
         }
     }
 
@@ -180,9 +233,9 @@ class Radio(
         handle.state.first { now ->
             when (now) {
                 is SendState.Queued, is SendState.Sent -> return@first false
-                is SendState.Acked, is SendState.Delivered -> messages.setDelivery(handle.id.raw, Delivery.Heard)
+                is SendState.Acked, is SendState.Delivered -> setDelivery(handle.id.raw, Delivery.Heard)
                 is SendState.Failed ->
-                    messages.setDelivery(handle.id.raw, if (now.reason in OPEN_END) Delivery.Unconfirmed else Delivery.NotSent)
+                    setDelivery(handle.id.raw, if (now.reason in OPEN_END) Delivery.Unconfirmed else Delivery.NotSent)
             }
             true
         }
@@ -221,6 +274,7 @@ class Radio(
             open = null
             coroutineContext.job.cancelChildren()
             messages.settle()
+            waypoints.settle()
             withContext(NonCancellable) {
                 withTimeoutOrNull(10.seconds) {
                     client.disconnect()
@@ -284,6 +338,7 @@ class Radio(
                 if (message.config_complete_id != null) listSince = TimeSource.Monotonic.markNow()
                 message.packet?.let { packet ->
                     packet.textMessage(state.value.ownNum, secondsSince1970())?.let(messages::add)
+                    packet.waypoint(state.value.ownNum, secondsSince1970())?.let { waypoints.receive(it, secondsSince1970()) }
                     state.update { it.heard(packet) }
                 }
             }
@@ -306,21 +361,36 @@ class Radio(
 }
 
 /**
- * The same packet as `sendDirectMessageEncrypted` makes, which cannot say what is answered. Marked as private, a radio that does not
- * know the key of the receiver refuses it, and never sends it for others to read.
+ * Sends what the SDK has no function for. To one node it makes the same packet as `sendDirectMessageEncrypted`: marked as private, a
+ * radio that does not know the key of the receiver refuses it, and never sends it for others to read.
  */
-private suspend fun RadioClient.sendPrivateAnswer(to: Int, text: String, answered: Int, isOnlyEmoji: Boolean): MessageHandle {
-    val key = nodeSnapshot()[NodeId(to)]?.user?.public_key
+private suspend fun RadioClient.send(
+    chat: Chat,
+    port: PortNum,
+    content: ByteString,
+    answered: Int = 0,
+    isOnlyEmoji: Boolean = false,
+): MessageHandle {
+    val key = (chat as? Chat.With)?.let { nodeSnapshot()[NodeId(it.node)]?.user?.public_key }
     return send(
         MeshPacket.Builder().also { packet ->
-            packet.to = to
-            packet.channel = 0
-            packet.want_ack = true
-            packet.pki_encrypted = true
-            if (key != null) packet.public_key = key
+            when (chat) {
+                is Chat.InChannel -> {
+                    packet.to = NodeId.BROADCAST.raw
+                    packet.channel = chat.index
+                }
+
+                is Chat.With -> {
+                    packet.to = chat.node
+                    packet.channel = 0
+                    packet.pki_encrypted = true
+                    if (key != null) packet.public_key = key
+                }
+            }
+            packet.want_ack = true // with it the radio also sets how far it goes
             packet.decoded = Data.Builder().also { data ->
-                data.portnum = PortNum.TEXT_MESSAGE_APP
-                data.payload = text.encodeUtf8()
+                data.portnum = port
+                data.payload = content
                 data.reply_id = answered
                 data.emoji = if (isOnlyEmoji) 1 else 0
             }.build()

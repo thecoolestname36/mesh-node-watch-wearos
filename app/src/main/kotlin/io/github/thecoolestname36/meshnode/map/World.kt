@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.map
 
-import org.meshtastic.sdk.LatLng
 import kotlin.math.PI
+import kotlin.math.atan
 import kotlin.math.cosh
 import kotlin.math.ln
+import kotlin.math.sinh
 import kotlin.math.tan
+import org.meshtastic.sdk.LatLng
 
 /**
  * A place on the flat world that web maps use (EPSG:3857), with north up.
@@ -20,6 +22,11 @@ data class WorldPoint(val east: Double, val north: Double) {
 fun LatLng.toWorld() = WorldPoint(
     east = EARTH_RADIUS * longitude.toRadians(),
     north = EARTH_RADIUS * ln(tan(PI / 4 + latitude.toRadians() / 2)),
+)
+
+fun WorldPoint.toLatLng() = LatLng(
+    latitude = atan(sinh(north / EARTH_RADIUS)) * 180 / PI,
+    longitude = east / EARTH_RADIUS * 180 / PI,
 )
 
 internal fun Double.toRadians() = this * PI / 180

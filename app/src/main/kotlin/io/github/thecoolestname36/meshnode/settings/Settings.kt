@@ -56,6 +56,7 @@ class Settings(private val file: SharedPreferences) {
             remove(HIDDEN + address)
             remove(FIX_CHANNELS + address)
             remove(OWN_FIX + address)
+            remove(WAYPOINT_CHANNEL + address)
         }
         if (chosen.value?.address == address) use(null)
     }
@@ -102,6 +103,21 @@ class Settings(private val file: SharedPreferences) {
         file.edit { putString(MAX_AGE, maxAge.name) }
     }
 
+    private val withWaypoints = MutableStateFlow(file.getBoolean(WAYPOINTS, true))
+
+    /** Whether the map shows waypoints. */
+    val showsWaypoints: StateFlow<Boolean> = withWaypoints.asStateFlow()
+
+    fun showWaypoints(shown: Boolean) {
+        withWaypoints.value = shown
+        file.edit { putBoolean(WAYPOINTS, shown) }
+    }
+
+    /** The channel, by index, to which the last new waypoint went, or null. It is the first choice for the next one. */
+    var waypointChannel: Int?
+        get() = file.getInt(WAYPOINT_CHANNEL + chosen.value?.address, -1).takeIf { it >= 0 }
+        set(channel) = file.edit { putInt(WAYPOINT_CHANNEL + chosen.value?.address, channel ?: -1) }
+
     /** The channel on which each node's position last came in to the radio at [address], by node number. No radio keeps this. */
     fun fixChannels(address: String?): Map<Int, Int> = file.getStringSet(FIX_CHANNELS + address, null).orEmpty()
         .associate { it.substringBefore(' ').toInt() to it.substringAfter(' ').toInt() }
@@ -126,5 +142,7 @@ class Settings(private val file: SharedPreferences) {
         const val MAX_AGE = "maxAge"
         const val FIX_CHANNELS = "fixChannels "
         const val OWN_FIX = "ownFix "
+        const val WAYPOINTS = "waypoints"
+        const val WAYPOINT_CHANNEL = "waypointChannel "
     }
 }

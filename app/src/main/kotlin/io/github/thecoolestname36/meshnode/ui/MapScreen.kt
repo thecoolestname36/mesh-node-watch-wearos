@@ -34,16 +34,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -52,6 +54,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,10 +80,12 @@ import io.github.thecoolestname36.meshnode.map.groupsOf
 import io.github.thecoolestname36.meshnode.map.missingAt
 import io.github.thecoolestname36.meshnode.map.readPicture
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
+import io.github.thecoolestname36.meshnode.map.toLatLng
 import io.github.thecoolestname36.meshnode.map.toWorld
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
+import io.github.thecoolestname36.meshnode.radio.Pin
 import io.github.thecoolestname36.meshnode.radio.Stack
 import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.stacks
@@ -88,6 +94,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.meshtastic.sdk.LatLng
 
 /** Where everybody is. The bezel or two fingers zoom, and one finger moves the map. */
 @Composable
@@ -100,7 +107,11 @@ fun MapScreen(
     hiddenChannels: Set<Int>,
     maxAge: MaxAge,
     now: Int,
+    pins: List<Pin>,
     onOpenNode: (Int) -> Unit,
+    onOpenPin: (Pin) -> Unit,
+    /** Given the place that was pressed for long. */
+    onNewPin: (LatLng) -> Unit,
     /** For nodes at the same spot, given one of them. */
     onOpenPlace: (Int) -> Unit,
     onSaveMap: (WorldPoint) -> Unit,
@@ -131,7 +142,7 @@ fun MapScreen(
                 FieldView(
                     field, saved, sheets, pictures, view, mesh,
                     stacks = remember(mesh, hiddenChannels, maxAge, now) { mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)) },
-                    now, onOpenNode, onOpenPlace,
+                    now, pins, onOpenNode, onOpenPlace, onOpenPin, onNewPin,
                 )
             }
             val line = when {
@@ -205,6 +216,9 @@ private data class Dot(
     val course: Float?,
 )
 
+/** A waypoint on the map. */
+private data class Mark(val pin: Pin, val at: WorldPoint)
+
 /** What is drawn for the nodes, each kind in the order in which it is drawn. */
 private data class Drawn(val groups: List<Group>, val dots: List<Dot>)
 
@@ -239,8 +253,11 @@ private fun FieldView(
     mesh: Mesh,
     stacks: List<Stack>,
     now: Int,
+    pins: List<Pin>,
     onOpenNode: (Int) -> Unit,
     onOpenPlace: (Int) -> Unit,
+    onOpenPin: (Pin) -> Unit,
+    onNewPin: (LatLng) -> Unit,
 ) = BoxWithConstraints {
     view.size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     // It opens at 150 m, or 490 ft, across, or wider where the map is too rough for that. Worked out again only when the own
@@ -275,6 +292,10 @@ private fun FieldView(
         }
     }
     val drawn by remember { derivedStateOf { dots.drawn(reach.toDouble()) } }
+    val marks by rememberUpdatedState(remember(pins) { pins.map { Mark(it, it.place!!.toWorld()) } })
+    val openPin by rememberUpdatedState(onOpenPin)
+    val newPin by rememberUpdatedState(onNewPin)
+    val feel = LocalHapticFeedback.current
     val text = rememberTextMeasurer(cacheSize = 256) // two for each dot, or it forgets each of them before its next turn
 
     Canvas(
@@ -282,7 +303,8 @@ private fun FieldView(
             .fillMaxSize()
             .semantics {
                 val nodes = drawn.dots.sumOf { it.count } + drawn.groups.sumOf { it.count }
-                contentDescription = "Map with $nodes nodes in ${drawn.groups.size} groups"
+                contentDescription = "Map with $nodes nodes in ${drawn.groups.size} groups" +
+                    if (marks.isEmpty()) "" else ", waypoints: " + marks.joinToString { it.pin.waypoint.name }
             }
             .onRotaryScrollEvent {
                 view.turn(it.verticalScrollPixels)
@@ -293,12 +315,24 @@ private fun FieldView(
             .claimTouches() // the watch's button leaves the app
             .pointerInput(Unit) { detectMoves(view::move) }
             .pointerInput(Unit) {
-                detectTapGestures { tap ->
+                detectTapGestures(
+                    onLongPress = { at ->
+                        view.viewport?.let {
+                            feel.performHapticFeedback(HapticFeedbackType.LongPress)
+                            newPin(it.toWorld(at).toLatLng())
+                        }
+                    },
+                ) { tap ->
                     val shown = view.viewport ?: return@detectTapGestures
                     fun away(at: WorldPoint) = (shown.toScreen(at) - tap).getDistance()
                     val dot = drawn.dots.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
                     val group = drawn.groups.minByOrNull { away(it.at) }?.takeIf { away(it.at) <= TOUCH_RADIUS.toPx() }
+                    // The middle of its emoji, which stands on the place.
+                    fun away(mark: Mark) = (shown.toScreen(mark.at) - Offset(0f, PIN_HEIGHT.toPx() / 2) - tap).getDistance()
+                    val mark = marks.minByOrNull(::away)?.takeIf { away(it) <= TOUCH_RADIUS.toPx() }
+                    val nearest = minOf(dot?.let { away(it.at) } ?: Float.MAX_VALUE, group?.let { away(it.at) } ?: Float.MAX_VALUE)
                     when {
+                        mark != null && away(mark) < nearest -> openPin(mark.pin)
                         group != null && (dot == null || away(group.at) <= away(dot.at)) -> {
                             // Near enough that the group fills most of the screen, and falls apart.
                             val spread = group.dots.maxOf { hypot(it.at.east - group.at.east, it.at.north - group.at.north) }
@@ -319,6 +353,7 @@ private fun FieldView(
         toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, shown) } }
         if (field != null) drawPicture(field, shown) // the field's own map is the best there is
         dots.forEach { drawWithin(it, if (it.isOwn) Look.Own else Look.Node, shown) }
+        marks.forEach { drawMark(it, shown.toScreen(it.at), text) }
         // The names first, so that none covers a dot or a group.
         dots.forEach { dot ->
             val at = shown.toScreen(dot.at)
@@ -394,6 +429,23 @@ private fun DrawScope.drawWithin(dot: Dot, colour: Color, view: Viewport) {
     drawCircle(colour, radius, at, 0.6f * dot.opacity, Stroke(1.dp.toPx()))
 }
 
+/** A waypoint: its emoji stands on the place, with the name next to it. */
+private fun DrawScope.drawMark(mark: Mark, at: Offset, text: TextMeasurer) {
+    if (at.x !in -NAME_REACH.toPx()..size.width + NAME_HEIGHT.toPx() || at.y !in 0f..size.height + NAME_HEIGHT.toPx()) return
+    val emoji = text.measure(mark.pin.emoji, PIN_STYLE, maxLines = 1)
+    val corner = at - Offset(emoji.size.width / 2f, emoji.size.height.toFloat())
+    val title = mark.pin.waypoint.name
+    if (title.isNotBlank()) {
+        val room = Constraints(maxWidth = PIN_NAME.roundToPx())
+        val name = text.measure(title, NAME_STYLE, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = room)
+        val margin = 4.dp.toPx()
+        val plate = corner + Offset(emoji.size.width.toFloat(), (emoji.size.height - name.size.height) / 2f)
+        drawRoundRect(Look.Ground, plate, Size(name.size.width + 2 * margin, name.size.height.toFloat()), CornerRadius(margin))
+        drawText(name, Look.Text, plate + Offset(margin, 0f))
+    }
+    drawText(emoji, Look.Text, corner)
+}
+
 /** How many nodes there are around this place. */
 private fun DrawScope.drawGroup(group: Group, at: Offset, text: TextMeasurer) {
     val count = text.measure(group.count.toString(), GROUP_STYLE, maxLines = 1)
@@ -463,6 +515,9 @@ private fun DrawScope.drawName(dot: Dot, at: Offset, text: TextMeasurer) {
     }
 }
 
+private val PIN_STYLE = TextStyle(fontSize = 18.sp)
+private val PIN_HEIGHT = 22.dp
+private val PIN_NAME = 90.dp
 private val NAME_STYLE = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold)
 private val AGE_STYLE = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
 private val COUNT_STYLE = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Bold)

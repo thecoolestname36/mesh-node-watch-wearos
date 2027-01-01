@@ -20,6 +20,7 @@ phone, server or account is needed.
 - **Look up a node**: distance and direction, battery, signal, hops, and when it was last heard.
 - **Read and write messages** in your channels and in private, by typing or by speaking. React to one with an emoji, or reply to it.
 - **Choose which channels** show up on the map, and how old a position may be.
+- **Share waypoints**: a meeting point, water, a danger. They show on the map with an icon and a name.
 - **Use several radios**, one at a time. Each keeps its own messages.
 - **Time a game** with a stopwatch and a timer that show on every page.
 
@@ -79,6 +80,9 @@ the place, zoom in and press "Download map" or "Download detailed map".
 | React to a message, or reply to it | Tap it, then an emoji or "Reply". An emoji goes out at once, and cannot be taken back |
 | See who reacted | Tap the message: the names are below "Reply" |
 | Write to one person | Open the node, "Direct messages", "Write" |
+| Share a waypoint | Press the map for long where it should be. Give it a name, an icon and a channel, then "Send" |
+| Change or delete a waypoint | Tap it on the map, then "Edit" or "Delete". One that is locked can be changed by its owner only |
+| Hide waypoints | "Settings", "Show waypoints" |
 | See who is behind a bubble with a number | Tap it: the map moves closer |
 | See who else is at one spot | A number next to a name counts the nodes within about 16 ft. Tap the dot for all of them |
 | See how exact a place is | A circle means that the node shares only roughly where it is: somewhere inside |
@@ -116,6 +120,9 @@ Tap one of the last three to send it again. The app never does that by itself.
   yet, the app tells you and does not send anything.
 - **Switching a channel off can hide more nodes than you expect.** The app learns on which channel a node reports when it first
   hears it. Until then, it hides that node.
+- **A waypoint tells a place.** The app offers a channel with a private key first, if your radio has one, and warns you when everybody can
+  read the channel. Changes go to those who have the waypoint already.
+- **A radio sends one waypoint in ten seconds.** When you are faster, it says "Not sent", and you can send it again.
 - **The age filter is for the map only.** "Nodes" lists everybody, so that you can still write to them.
 - **A node without a name** shows the last four characters of its number, like "9e68". Your radio learns names from the mesh
   bit by bit. "Request user info" on the page of a node asks it for its name and key and tells it yours. Not every node answers, and
@@ -140,7 +147,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 ## Privacy
 
 Everything stays between your watch and your radio. The app puts nothing onto the mesh but the messages that you write, the emojis
-that you give, and your name and key when you press "Request user info". The watch keeps the messages, and the last place of your
+that you give, the waypoints that you share, change or delete, and your name and key when you press "Request user info". The watch keeps the messages, the waypoints and the last place of your
 radio, until you remove that radio under "Connect". It uses the internet for one thing: when you download a map, the server of the U.S.
 Geological Survey learns roughly which area you asked for. The app does not ask for your location or your microphone.
 

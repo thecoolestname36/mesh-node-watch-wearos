@@ -1,12 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.radio
 
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -26,31 +41,19 @@ import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.ToRadio
 import org.meshtastic.proto.User
+import org.meshtastic.proto.Waypoint
 import org.meshtastic.sdk.Frame
 import org.meshtastic.sdk.NodeId
 import org.meshtastic.sdk.RadioTransport
 import org.meshtastic.sdk.TransportIdentity
 import org.meshtastic.sdk.testing.FakeRadioTransport
 import org.meshtastic.sdk.testing.toFrame
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.CoroutineContext
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 class RadioTest {
     private val fake = FakeRadioTransport(TransportIdentity("fake:test"), autoHandshake = true, nodeNum = 7, autoQueueStatus = true)
     private val messages = Messages(File("does/not/exist"))
-    private val radio = Radio(messages, refreshEvery = 100.milliseconds)
+    private val waypoints = Waypoints(File("does/not/exist"))
+    private val radio = Radio(messages, waypoints, refreshEvery = 100.milliseconds)
 
     @Test
     fun `it connects, asks for the list again, and lets go of the radio when cancelled`() = runBlocking {
@@ -267,7 +270,7 @@ class RadioTest {
                 }
             }
             val busy = FakeRadioTransport(TransportIdentity("fake:busy"))
-            val radio = Radio(messages, refreshEvery = 1.seconds, stallsAfter = 400.milliseconds)
+            val radio = Radio(messages, waypoints, refreshEvery = 1.seconds, stallsAfter = 400.milliseconds)
             val connection = launch(counting) { radio.stayConnected { busy } }
             val perList = mutableListOf<Int>()
             val radioSide = play(busy) {
@@ -415,6 +418,71 @@ class RadioTest {
     }
 
     @Test
+    fun `a waypoint goes out once, to those it is shared with only, and so does its end`() = runBlocking {
+        withTimeout(20.seconds) {
+            fun sent() = fake.outboundPackets().filter { it.decoded?.portnum == PortNum.WAYPOINT_APP }
+            val bridge = newWaypoint(450_000_000, -300_000_000).newBuilder().also {
+                it.id = 5
+                it.name = "Bridge"
+            }.build()
+            radio.sendWaypoint(Chat.InChannel(1), bridge)
+            assertEquals(Delivery.NotSent, waypoints.list.value.single().delivery, "without a connection")
+            val connection = launch { radio.stayConnected { fake } }
+            radio.mesh.first { it.link == Link.Connected }
+            delay(300)
+            assertEquals(0, sent().size, "also not later")
+
+            listOf(Chat.InChannel(1), Chat.With(9)).forEachIndexed { done, chat ->
+                radio.sendWaypoint(chat, bridge)
+                waypoints.list.first { pins -> pins.any { it.chat == chat && it.delivery == Delivery.Sent } }
+                while (sent().size == done) delay(20)
+                val packet = sent().last()
+                assertEquals(bridge, packet.decoded?.payload?.let(Waypoint.ADAPTER::decode))
+                assertTrue(packet.want_ack)
+                if (chat is Chat.With) {
+                    assertEquals(9, packet.to)
+                    assertTrue(packet.pki_encrypted, "the radio must not send it for everybody to read")
+                } else {
+                    assertEquals(NodeId.BROADCAST.raw to 1, packet.to to packet.channel)
+                }
+            }
+            fake.injectRoutingAck(waypoints.list.value.first { it.chat == Chat.InChannel(1) }.packet)
+            val pin = waypoints.list.first { pins -> pins.any { it.delivery == Delivery.Heard } }.first { it.chat == Chat.InChannel(1) }
+
+            radio.deleteWaypoint(pin) { error("it was sent") }
+            waypoints.list.first { pins -> pins.none { it.key == pin.key } }
+            val end = sent().last()
+            assertEquals(Triple(NodeId.BROADCAST.raw, 1, 1), Triple(end.to, end.channel, end.decoded?.payload?.let(Waypoint.ADAPTER::decode)?.expire))
+            assertEquals(3, sent().size)
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `a waypoint that the radio refuses to send or to delete does not look as if it had been`() = runBlocking {
+        withTimeout(20.seconds) {
+            val hasty = object : RadioTransport by fake { // it takes one waypoint in ten seconds
+                override suspend fun send(frame: Frame) {
+                    fake.send(frame)
+                    val packet = ToRadio.ADAPTER.decode(frame.bytes.substring(FRAME_HEADER)).packet
+                    if (packet?.decoded?.portnum == PortNum.WAYPOINT_APP) fake.injectRoutingError(packet.id, Routing.Error.RATE_LIMIT_EXCEEDED)
+                }
+            }
+            val connection = launch { radio.stayConnected { hasty } }
+            radio.mesh.first { it.link == Link.Connected }
+            val bridge = newWaypoint(450_000_000, -300_000_000).newBuilder().also { it.id = 5 }.build()
+            radio.sendWaypoint(Chat.InChannel(1), bridge)
+            waypoints.list.first { it.singleOrNull()?.delivery == Delivery.NotSent }
+
+            val hasFailed = CompletableDeferred<Unit>()
+            radio.deleteWaypoint(waypoints.list.value.single()) { hasFailed.complete(Unit) }
+            hasFailed.await()
+            assertEquals(1, waypoints.list.value.size, "the others still have it, so it stays here too")
+            connection.cancelAndJoin()
+        }
+    }
+
+    @Test
     fun `a direct message is private, and counts as delivered only when its receiver says so`() = runBlocking {
         withTimeout(20.seconds) {
             val connection = launch { radio.stayConnected { fake } }
@@ -477,7 +545,7 @@ class RadioTest {
     @Test
     fun `asking for the name of a node goes out once, to that node, and only when the user says so`() = runBlocking {
         withTimeout(20.seconds) {
-            val radio = Radio(messages, refreshEvery = 1.hours) // the made-up radio forgets its name with each list
+            val radio = Radio(messages, waypoints, refreshEvery = 1.hours) // the made-up radio forgets its name with each list
             val told = mutableListOf<Radio.Asked>()
             radio.requestUserInfo(9) { told += it }
             assertEquals(listOf(Radio.Asked.NotSent), told, "without a connection, also not later")
@@ -516,7 +584,7 @@ class RadioTest {
     fun `a radio that forgets to tell its nodes is asked again, and what it passed on meanwhile is not lost`() = runBlocking {
         withTimeout(20.seconds) {
             val forgetful = FakeRadioTransport(TransportIdentity("fake:forgetful"))
-            val radio = Radio(messages, stallsAfter = 400.milliseconds)
+            val radio = Radio(messages, waypoints, stallsAfter = 400.milliseconds)
             val connection = launch { radio.stayConnected { forgetful } }
             var listRequests = 0
             val radioSide = play(forgetful) {

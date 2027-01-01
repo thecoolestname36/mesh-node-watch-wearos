@@ -13,6 +13,7 @@ import io.github.thecoolestname36.meshnode.map.readFieldMap
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
+import io.github.thecoolestname36.meshnode.radio.Waypoints
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import io.github.thecoolestname36.meshnode.time.Clocks
@@ -75,8 +76,10 @@ open class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             current.collectLatest { talk ->
                 launch(Dispatchers.IO) { talk.messages.keep() }
+                launch(Dispatchers.IO) { talk.waypoints.keep() }
                 launch {
-                    talk.radio.mesh.mapNotNull { it.ownFix }.distinctUntilChanged().drop(if (talk.radio.mesh.value.ownFix == null) 0 else 1).conflate()
+                    val isKnown = talk.radio.mesh.value.ownFix != null
+                    talk.radio.mesh.mapNotNull { it.ownFix }.distinctUntilChanged().drop(if (isKnown) 1 else 0).conflate()
                         .collect {
                             settings.keepOwnFix(talk.address, it)
                             delay(30.seconds) // it is told again every few seconds, which is no reason to write a file each time
@@ -97,6 +100,7 @@ open class MainActivity : ComponentActivity() {
             settings.remove(address)
             if (address == current.value.address) current.value = talkWith(null)
             messagesOf(address).delete()
+            waypointsOf(address).delete()
             Unit
         }
         val clocks = Clocks(getSharedPreferences("clocks", MODE_PRIVATE))
@@ -110,10 +114,13 @@ open class MainActivity : ComponentActivity() {
         val file = messagesOf(address)
         if (address != null && !file.exists()) File(filesDir, "messages").renameTo(file) // from when there was one file for all
         val messages = Messages(file)
-        return Talk(address, Radio(messages, settings.fixChannels(address), settings.ownFix(address)), messages)
+        val waypoints = Waypoints(waypointsOf(address))
+        return Talk(address, Radio(messages, waypoints, settings.fixChannels(address), settings.ownFix(address)), messages, waypoints)
     }
 
     private fun messagesOf(address: String?) = File(filesDir, if (address == null) "messages" else "messages $address")
+
+    private fun waypointsOf(address: String?) = File(filesDir, if (address == null) "waypoints" else "waypoints $address")
 
     private fun readMap(): MapState =
         readFieldMap(assets.open("map.kmz").use { it.readBytes() })?.let(MapState::Ready) ?: MapState.Unreadable

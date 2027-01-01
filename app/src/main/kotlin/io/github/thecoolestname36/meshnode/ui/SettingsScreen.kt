@@ -16,6 +16,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.RadioButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
@@ -25,7 +26,15 @@ import io.github.thecoolestname36.meshnode.radio.Mesh
 
 /** The settings of this app. Those of the radio are for the official app. */
 @Composable
-fun SettingsScreen(mesh: Mesh, hidden: Set<Int>, maxAge: MaxAge, onOpenAge: () -> Unit, onOpenChannels: () -> Unit) {
+fun SettingsScreen(
+    mesh: Mesh,
+    hidden: Set<Int>,
+    maxAge: MaxAge,
+    showsWaypoints: Boolean,
+    onOpenAge: () -> Unit,
+    onOpenChannels: () -> Unit,
+    onShowWaypoints: (Boolean) -> Unit,
+) {
     val list = rememberTransformingLazyColumnState()
     val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
@@ -52,6 +61,15 @@ fun SettingsScreen(mesh: Mesh, hidden: Set<Int>, maxAge: MaxAge, onOpenAge: () -
                     transformation = SurfaceTransformation(shape),
                     secondaryLabel = { Text(if (off == 0) "All shown" else if (off == 1) "1 channel off" else "$off channels off") },
                     label = { Text("Channels on map") },
+                )
+            }
+            item {
+                SwitchButton(
+                    checked = showsWaypoints,
+                    onCheckedChange = onShowWaypoints,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    transformation = SurfaceTransformation(shape).let { if (showsWaypoints) it else Outlined(it) },
+                    label = { Text("Show waypoints") },
                 )
             }
             item {

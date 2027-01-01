@@ -18,7 +18,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | Folder | What is in it |
 | --- | --- |
 | (root) | `MainActivity`: creates everything and decides when the radio is connected |
-| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (the texts of one radio and their file), `Thread` (which message a reply or a reaction belongs to), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
+| `radio/` | `Radio` (the connection, and the only place that sends), `Mesh` (what the radio told, changed by pure functions), `Messages` (the texts of one radio and their file), `Thread` (which message a reply or a reaction belongs to), `Waypoints` (those of one radio and their file), `Kept` (files written whole or not at all), `Shown` (which nodes the channel switches and the age filter show, and which share a dot), `Bluetooth`, `Pairing`, `AndroidBond` |
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
 | `settings/` | `Settings`: the radios that were added, the one in use, whether the user disconnected it, what belongs to each (name, channel switches, last place), and how old a position may be, in SharedPreferences |
 | `time/` | `Clocks`: the stopwatch and the timer, as the moment when they were started, so nothing has to run |
@@ -35,15 +35,18 @@ watch may share its own GPS from the background.
 
 **The mesh**
 - Nothing goes onto the mesh unless the user pressed send for exactly that text, an emoji on the page of exactly that message, or
-  "Request user info" for exactly that node. Only `Radio.send` and `Radio.requestUserInfo` may do it. No repeats, no automatic answers,
-  no position, no other request to another node. The request is what the official app does, and no more: no lock, no reminder, nothing
+  "Request user info" for exactly that node, or send or "Delete for everyone" for exactly that waypoint. Only `Radio.send`,
+  `Radio.requestUserInfo`, `Radio.sendWaypoint` and `Radio.deleteWaypoint` may do it. No repeats, no automatic answers, no own position, no other request to another node. The request is what the official app does, and no more: no lock, no reminder, nothing
   by itself. Asking the radio itself for its node list is fine: that stays between the app and the radio.
-- A direct message goes out with `sendDirectMessageEncrypted`, or as an answer with `sendPrivateAnswer`, which makes the same packet. Both
+- A direct message goes out with `sendDirectMessageEncrypted`, or as an answer or a waypoint with the private `RadioClient.send` in `Radio.kt`, which makes the same packet. Both
   mark it as private, so that a radio without the receiver's key refuses it.
 - Every text passes the dialog that shows it once more, also spoken ones. On a channel with a public key it says that
   everybody can read it. Only an emoji goes out at once, as in the official app, and the same one is not sent twice to a message.
 - Replies and reactions are those of the official app, on the air and on the screen (`Thread.kt`): a reaction is no message of its own, a
   reply shows what it answers, and what belongs to a message that is not here, or to two with the same number, is not guessed.
+- Waypoints are those of the official app, with two differences, both because they tell a place: the user chooses the channel, and one with
+  a private key is offered first, where the official app takes the first channel without asking. And a waypoint belongs to its chat
+  (`Pin.key`), so that nobody on a public channel can move or delete one that friends share. A change keeps what the app does not show.
 - "Delivered to recipient" needs the receiver's own confirmation. A repeated packet proves only "Delivered to mesh" on a channel, and
   "Relayed, not confirmed by recipient" for a direct message: the official app's words. "Sent" needs the radio's own
   receipt. "Not sent" is only for what surely did not go out: when in doubt it is "Not confirmed".
@@ -106,6 +109,8 @@ Tests have names that say what must be true. These guard the rules above, so do 
 - `MessagesTest`: `what is known of a message is not taken back`, `a damaged file is an empty one`,
   `the messages of an earlier version, which knew no replies, are still there`
 - `ThreadTest`: `when two messages have the same number nobody knows which one is meant`
+- `WaypointsTest`: `a stranger on another channel cannot move or delete one of ours`, `a locked one can be changed or deleted by its owner only`
+- `RadioTest`, for waypoints: `a waypoint goes out once, to those it is shared with only, and so does its end`
 - `SettingsTest`: `a radio that the user disconnected stays so after a new start, until the user connects`,
   `each radio keeps its own channels, and what is about the map is for all`
 - `MenuTest`: `the pages are those of the official app, in its order`
@@ -160,6 +165,7 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - A radio hands the app a copy of what is typed on the radio itself (canned messages, `ccToPhone` in the firmware), after encrypting
   it. It can decrypt a channel's again, but not a direct message, which therefore never shows.
 - A radio takes one text in two seconds from an app, and refuses what comes sooner with `RATE_LIMIT_EXCEEDED`. Reactions are texts too.
+  Of waypoints it takes one in ten seconds.
 - `SendState.Sent` comes as soon as the SDK has written a message. Whether the radio took it says `queue_status` in `fromRadio`.
 - After a repeated packet the SDK is done with a direct message and no longer tells that its receiver refused it. That, too, comes
   as a `MeshEvent.RoutingReport`.
@@ -246,5 +252,5 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - The goal in the long run, as the maintainer said on 2026-12-31: everything that the official Android app does, on the watch. What is
   missing today is missing for now, not for good. Each part is still the maintainer's decision, above all what changes a rule above.
 - First in line: the watch's own GPS as the position of the radio, the way the Android app shares the phone's.
-- Not started, and not to be added on the side: alerts while the app is closed, changing settings of the radio, waypoints, map tiles or a
-  map library.
+- Not started, and not to be added on the side: alerts while the app is closed, changing settings of the radio, map tiles or a map library.
+- Left out of waypoints: geofences and their alerts, any date for the end, and waypoints that only their maker sees.

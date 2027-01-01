@@ -47,16 +47,22 @@ import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Messages
 import io.github.thecoolestname36.meshnode.radio.Radio
+import io.github.thecoolestname36.meshnode.radio.Waypoints
 import io.github.thecoolestname36.meshnode.radio.canRepeat
+import io.github.thecoolestname36.meshnode.radio.channelForWaypoint
+import io.github.thecoolestname36.meshnode.radio.newWaypoint
+import io.github.thecoolestname36.meshnode.radio.onMap
 import io.github.thecoolestname36.meshnode.radio.ownReaction
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 import io.github.thecoolestname36.meshnode.settings.Settings
 import io.github.thecoolestname36.meshnode.time.Clocks
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import org.meshtastic.sdk.newWaypointId
 
-/** What the app has of one radio: the mesh that it tells of, and the messages that came through it. */
-class Talk(val address: String?, val radio: Radio, val messages: Messages)
+/** What the app has of one radio: the mesh that it tells of, and the messages and the waypoints that came through it. */
+class Talk(val address: String?, val radio: Radio, val messages: Messages, val waypoints: Waypoints)
 
 /** The pages, what opens from them, and the menu over them. */
 @Composable
@@ -81,6 +87,8 @@ fun MeshNodeApp(
     val talk by current.collectAsStateWithLifecycle()
     val mesh by talk.radio.mesh.collectAsStateWithLifecycle()
     val texts by talk.messages.list.collectAsStateWithLifecycle()
+    val pins by talk.waypoints.list.collectAsStateWithLifecycle()
+    val showsWaypoints by settings.showsWaypoints.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
     val radios by settings.radios.collectAsStateWithLifecycle()
@@ -98,6 +106,9 @@ fun MeshNodeApp(
             }
             Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         }
+    }
+    LaunchedEffect(talk) {
+        talk.waypoints.news.collect { Toast.makeText(context, "Received waypoint: ${it.emoji} ${it.waypoint.name}", Toast.LENGTH_LONG).show() }
     }
     MaterialTheme(Look.Colours) {
         val screen by screens.currentBackStackEntryAsState()
@@ -122,15 +133,56 @@ fun MeshNodeApp(
                 if (bluetooth != null && (radios.isEmpty() || !bluetooth.isAllowed())) screens.navigate("add") { launchSingleTop = true }
             }
             CompositionLocalProvider(LocalBelowClock provides if (stopwatch == null && timer == null) 0.dp else LABEL_ROW) {
-                SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = !isMenuOpen && !isClockOpen)) {
+                val isOnTop = !isMenuOpen && !isClockOpen
+                SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = isOnTop)) {
                     val openNode = { num: Int -> screens.navigate("node/$num") }
                     composable(Page.Map.route) {
                         MapScreen(
                             map, savedMaps, sheets, mesh, hidden, maxAge, now,
+                            pins = remember(pins, showsWaypoints, hidden, now) { if (showsWaypoints) pins.onMap(hidden, now) else emptyList() },
                             openNode,
+                            onOpenPin = { screens.navigate("waypoint/${Uri.encode(it.key)}") },
+                            onNewPin = { screens.navigate("new waypoint/${it.latitude} ${it.longitude}") },
                             onOpenPlace = { num -> screens.navigate("place/$num") },
                             onSaveMap,
                         )
+                    }
+                    composable("waypoint/{key}") { entry ->
+                        val pin = pins.find { it.key == entry.arguments!!.getString("key") }
+                        if (pin == null) {
+                            LaunchedEffect(Unit) { screens.popBackStack(Page.Map.route, inclusive = false) } // it is over, or somebody deleted it
+                            return@composable
+                        }
+                        WaypointScreen(
+                            mesh, pin, now,
+                            onEdit = { screens.navigate("edit waypoint/${Uri.encode(pin.key)}") },
+                            onSendAgain = { talk.radio.sendWaypoint(pin.chat, pin.waypoint) },
+                            onDeleteForMe = { talk.waypoints.remove(pin.key) },
+                            onDeleteForEveryone = {
+                                screens.popBackStack(Page.Map.route, inclusive = false) // where it goes away once the radio took it
+                                talk.radio.deleteWaypoint(pin) {
+                                    Toast.makeText(context, "The radio did not take it. Try again in 10 seconds.", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                        )
+                    }
+                    composable("edit waypoint/{key}") { entry ->
+                        val pin = pins.find { it.key == entry.arguments!!.getString("key") } ?: return@composable
+                        EditWaypointScreen(mesh, pin, pin.waypoint, channel = null, now, onWriting) { chat, waypoint ->
+                            talk.radio.sendWaypoint(chat, waypoint)
+                            screens.popBackStack(Page.Map.route, inclusive = false)
+                        }
+                    }
+                    composable("new waypoint/{place}") { entry ->
+                        val (latitude, longitude) = entry.arguments!!.getString("place")!!.split(' ').map { (it.toDouble() * 1e7).roundToInt() }
+                        EditWaypointScreen(
+                            mesh, pin = null, newWaypoint(latitude, longitude),
+                            channel = mesh.channelForWaypoint(settings.waypointChannel), now, onWriting,
+                        ) { chat, waypoint ->
+                            if (chat is Chat.InChannel) settings.waypointChannel = chat.index
+                            talk.radio.sendWaypoint(chat, waypoint.newBuilder().also { it.id = newWaypointId() }.build())
+                            screens.popBackStack(Page.Map.route, inclusive = false)
+                        }
                     }
                     composable(Page.Nodes.route) { NodesScreen(mesh, hidden, now, openNode) }
                     composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
@@ -180,9 +232,10 @@ fun MeshNodeApp(
                     }
                     composable(Page.Settings.route) {
                         SettingsScreen(
-                            mesh, hidden, maxAge,
+                            mesh, hidden, maxAge, showsWaypoints,
                             onOpenAge = { screens.navigate("age") },
                             onOpenChannels = { screens.navigate("channels") },
+                            onShowWaypoints = settings::showWaypoints,
                         )
                     }
                     composable("age") {

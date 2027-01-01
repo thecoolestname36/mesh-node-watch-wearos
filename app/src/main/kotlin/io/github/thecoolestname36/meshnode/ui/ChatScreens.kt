@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.ui
 
-import android.app.RemoteInput
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +47,6 @@ import androidx.wear.compose.material3.TextButton
 import androidx.wear.compose.material3.TextButtonDefaults
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
-import androidx.wear.input.RemoteInputIntentHelper
 import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Delivery
 import io.github.thecoolestname36.meshnode.radio.Entry
@@ -140,21 +135,14 @@ fun ChatScreen(
 
     LaunchedEffect(messages.lastOrNull()?.id) { onRead() }
     LaunchedEffect(entries.lastOrNull()?.message?.id) { if (entries.isNotEmpty()) list.animateScrollToItem(end) }
-    val input = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
-        onWriting(false)
-        val typed = result.data?.let { RemoteInput.getResultsFromIntent(it)?.getCharSequence(TYPED) }?.toString()?.trim()
-        if (!typed.isNullOrEmpty()) {
-            again = null
-            draft = typed
-            isAsking = true
-        }
+    val input = rememberTextInput(onWriting) { typed ->
+        again = null
+        draft = typed
+        isAsking = true
     }
     val write = { answered: Message? ->
         replyTo = answered?.id ?: 0
-        onWriting(true)
-        val title = if (answered == null) "To $name" else "Reply to ${mesh.writerOf(answered)}"
-        runCatching { input.launch(inputIntent(title)) }.onFailure { onWriting(false) }
-        Unit
+        input(if (answered == null) "To $name" else "Reply to ${mesh.writerOf(answered)}")
     }
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
@@ -374,10 +362,11 @@ private fun MessageScreen(entry: Entry, writerOf: (Message) -> String, canWrite:
 /** Each sender numbers its own messages. */
 private fun keyOf(message: Message) = "${message.from} ${message.id}"
 
-private fun Mesh.writerOf(message: Message): String =
-    if (message.isOwn) "Me" else nodes[message.from]?.shortName ?: "%08x".format(message.from).takeLast(4)
+private fun Mesh.writerOf(message: Message): String = if (message.isOwn) "Me" else shortNameOf(message.from)
 
-private fun Mesh.nameOf(chat: Chat): String = when (chat) {
+internal fun Mesh.shortNameOf(node: Int): String = nodes[node]?.shortName ?: "%08x".format(node).takeLast(4)
+
+internal fun Mesh.nameOf(chat: Chat): String = when (chat) {
     is Chat.InChannel -> channels.find { it.index == chat.index }?.name ?: "Channel ${chat.index}"
     is Chat.With -> nodes[chat.node]?.longName ?: "!%08x".format(chat.node)
 }
@@ -393,11 +382,3 @@ internal fun deliveryText(delivery: Delivery, isDirect: Boolean): String = when 
     Delivery.Unconfirmed -> "Not confirmed"
     Delivery.NotSent -> "Not sent"
 }
-
-/** The input that belongs to the watch: its keyboard, and speech when the watch offers that. */
-private fun inputIntent(title: String): Intent = RemoteInputIntentHelper.createActionRemoteInputIntent().also {
-    RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(RemoteInput.Builder(TYPED).setLabel(title).build()))
-    RemoteInputIntentHelper.putTitleExtra(it, title)
-}
-
-private const val TYPED = "typed"

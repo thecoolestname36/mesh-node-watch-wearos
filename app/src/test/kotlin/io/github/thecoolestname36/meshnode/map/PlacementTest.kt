@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.thecoolestname36.meshnode.map
 
-import org.meshtastic.sdk.LatLng
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -10,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.meshtastic.sdk.LatLng
 
 /** The geometry of a real field map, moved to the middle of the Atlantic: 2321 x 1296 pixels, lying on its side. */
 class PlacementTest {
@@ -117,4 +117,12 @@ class PlacementTest {
         const val HEIGHT = 1296
         const val METRES_PER_FOOT = 0.3048
     }
+
+    @Test
+    fun `a place on the map leads back to where it is on the earth`() =
+        listOf(LatLng(45.0, -30.0), LatLng(-33.5, 151.25), LatLng(0.0, 0.0), LatLng(71.2, 179.9)).forEach { place ->
+            val back = place.toWorld().toLatLng()
+            assertEquals(place.latitude, back.latitude, absoluteTolerance = 1e-9)
+            assertEquals(place.longitude, back.longitude, absoluteTolerance = 1e-9)
+        }
 }

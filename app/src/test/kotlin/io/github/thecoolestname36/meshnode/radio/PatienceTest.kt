@@ -21,7 +21,7 @@ class PatienceTest {
         withTimeout(60.seconds) {
             val fake = FakeRadioTransport(TransportIdentity("fake:test"), autoHandshake = true, nodeNum = 7, autoQueueStatus = true)
             val messages = Messages(File("does/not/exist"))
-            val radio = Radio(messages)
+            val radio = Radio(messages, Waypoints(File("does/not/exist")))
             val connection = launch { radio.stayConnected { fake } }
             radio.mesh.first { it.link == Link.Connected }
             radio.send(Chat.With(9), "Just for you")

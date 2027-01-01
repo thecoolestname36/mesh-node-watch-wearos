@@ -3,8 +3,10 @@ package io.github.thecoolestname36.meshnode.ui
 
 import io.github.thecoolestname36.meshnode.radio.Course
 import io.github.thecoolestname36.meshnode.radio.MaxAge
+import io.github.thecoolestname36.meshnode.radio.expires
 import java.util.Locale
 import kotlin.math.roundToInt
+import org.meshtastic.proto.Waypoint
 
 /** Feet up to a mile, then miles with one decimal, like the official Android app. */
 fun distanceText(metres: Double): String =
@@ -35,6 +37,18 @@ fun agoText(time: Int, now: Int): String {
         seconds < 3600 -> "${seconds / 60} min ago"
         seconds < 86_400 -> "${seconds / 3600} h ago"
         else -> "${seconds / 86_400} d ago"
+    }
+}
+
+/** When a waypoint goes away by itself: Never, or in 3 h. */
+fun expiryText(waypoint: Waypoint, now: Int): String {
+    val seconds = waypoint.expire - now
+    return when {
+        !waypoint.expires -> "Never"
+        seconds < 60 -> "In less than a minute"
+        seconds < 3600 -> "In ${seconds / 60} min"
+        seconds < 86_400 -> "In ${(seconds + 1800) / 3600} h"
+        else -> "In ${(seconds + 43_200) / 86_400} d"
     }
 }
 

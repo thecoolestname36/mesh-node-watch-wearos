@@ -241,7 +241,10 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
   they are in `~/git/meshtastic`.
 - Ask when a decision is the user's: what the app does or shows, new permissions, anything that sends.
 
-## Not planned, or later
+## Later
 
-- Later: the watch's own GPS as the position of the radio, the way the Android app shares the phone's.
-- Not planned: alerts while the app is closed, changing settings of the radio, waypoints, map tiles or a map library.
+- The goal in the long run, as the maintainer said on 2026-12-31: everything that the official Android app does, on the watch. What is
+  missing today is missing for now, not for good. Each part is still the maintainer's decision, above all what changes a rule above.
+- First in line: the watch's own GPS as the position of the radio, the way the Android app shares the phone's.
+- Not started, and not to be added on the side: alerts while the app is closed, changing settings of the radio, waypoints, map tiles or a
+  map library.

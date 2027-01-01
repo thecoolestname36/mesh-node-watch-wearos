@@ -2,8 +2,10 @@
 package io.github.thecoolestname36.meshnode.settings
 
 import android.content.SharedPreferences
+import io.github.thecoolestname36.meshnode.radio.Fix
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import java.lang.reflect.Proxy
+import org.meshtastic.sdk.LatLng
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -72,6 +74,20 @@ class SettingsTest {
         assertEquals(null to listOf(two), settings().radio.value to settings().radios.value)
         settings.choose(one)
         assertEquals(emptySet(), settings.hiddenChannels.value)
+    }
+
+    @Test
+    fun `the last place of each radio is there again, until the radio is removed`() {
+        val exact = Fix(LatLng(45.1234567, -30.7654321), time = 900)
+        val rough = Fix(LatLng(45.0, -30.0), time = 0, within = 364.5)
+        settings().run {
+            choose(one)
+            keepOwnFix("01", exact)
+            keepOwnFix("02", rough)
+        }
+        assertEquals(listOf(exact, rough, null), listOf("01", "02", "03").map(settings()::ownFix))
+        settings().remove("01")
+        assertEquals(null, settings().ownFix("01"))
     }
 
     @Test

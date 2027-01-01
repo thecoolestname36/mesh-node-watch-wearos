@@ -3,10 +3,12 @@ package io.github.thecoolestname36.meshnode.settings
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.thecoolestname36.meshnode.radio.Fix
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.meshtastic.sdk.LatLng
 
 /** The radio that the user chose, by its Bluetooth address. */
 data class ChosenRadio(val address: String, val name: String)
@@ -53,6 +55,7 @@ class Settings(private val file: SharedPreferences) {
         file.edit {
             remove(HIDDEN + address)
             remove(FIX_CHANNELS + address)
+            remove(OWN_FIX + address)
         }
         if (chosen.value?.address == address) use(null)
     }
@@ -106,6 +109,14 @@ class Settings(private val file: SharedPreferences) {
     fun keepFixChannels(address: String?, channels: Map<Int, Int>) =
         file.edit { putStringSet(FIX_CHANNELS + address, channels.map { (node, channel) -> "$node $channel" }.toSet()) }
 
+    /** Where the radio at [address] was last, for the next time that it does not know. */
+    fun ownFix(address: String?): Fix? = file.getString(OWN_FIX + address, null)?.split(' ')?.let { (latitude, longitude, time, within) ->
+        Fix(LatLng(latitude.toDouble(), longitude.toDouble()), time.toInt(), within.toDoubleOrNull())
+    }
+
+    fun keepOwnFix(address: String?, fix: Fix) =
+        file.edit { putString(OWN_FIX + address, fix.run { "${place.latitude} ${place.longitude} $time ${within ?: ""}" }) }
+
     private companion object {
         const val RADIOS = "radios"
         const val ADDRESS = "radioAddress"
@@ -114,5 +125,6 @@ class Settings(private val file: SharedPreferences) {
         const val HIDDEN = "hiddenChannels "
         const val MAX_AGE = "maxAge"
         const val FIX_CHANNELS = "fixChannels "
+        const val OWN_FIX = "ownFix "
     }
 }

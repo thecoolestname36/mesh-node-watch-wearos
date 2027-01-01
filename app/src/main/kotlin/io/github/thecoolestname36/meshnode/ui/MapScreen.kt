@@ -77,6 +77,7 @@ import io.github.thecoolestname36.meshnode.map.missingAt
 import io.github.thecoolestname36.meshnode.map.readPicture
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
 import io.github.thecoolestname36.meshnode.map.toWorld
+import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Stack
@@ -107,7 +108,7 @@ fun MapScreen(
     val sheets by saved.sheets.collectAsStateWithLifecycle()
     val saving by saved.saving.collectAsStateWithLifecycle()
     val field = (state as? MapState.Ready)?.map
-    val own = mesh.own?.fix?.place?.toWorld()
+    val own = mesh.ownFix?.place?.toWorld() // also before the radio is connected
     val isOwnOnMap = own != null &&
         (field != null && own in field.placement || sheets.any { it.level == TopoSheet.FINEST && own in it.placement })
 
@@ -137,6 +138,8 @@ fun MapScreen(
                 saving == Saving.Busy -> "Downloading map"
                 saving == Saving.Failed -> "Download failed"
                 state is MapState.Unreadable -> "Can't read the map"
+                // Else one would take the middle of the built-in map for the own place.
+                mesh.link == Link.Connected && own == null -> "No GPS position"
                 else -> null
             }
             if (line != null) {
@@ -242,7 +245,7 @@ private fun FieldView(
     view.size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     // It opens at 150 m, or 490 ft, across, or wider where the map is too rough for that. Worked out again only when the own
     // place becomes known: from then on nobody but the user changes it.
-    view.opening = rememberSaveable(mesh.own?.fix != null) {
+    view.opening = rememberSaveable(mesh.ownFix != null) {
         val centre = view.centre!!
         val finest = field?.takeIf { centre in it.placement }?.scale ?: TopoSheet.around(centre, TopoSheet.FINEST).scale
         minOf(view.size.minDimension / 150.0, 2 * finest / centre.groundScale)

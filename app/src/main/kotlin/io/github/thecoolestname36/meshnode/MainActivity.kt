@@ -21,11 +21,13 @@ import io.github.thecoolestname36.meshnode.ui.MeshNodeApp
 import io.github.thecoolestname36.meshnode.ui.Talk
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -74,6 +76,13 @@ open class MainActivity : ComponentActivity() {
             current.collectLatest { talk ->
                 launch(Dispatchers.IO) { talk.messages.keep() }
                 launch {
+                    talk.radio.mesh.mapNotNull { it.ownFix }.distinctUntilChanged().drop(if (talk.radio.mesh.value.ownFix == null) 0 else 1).conflate()
+                        .collect {
+                            settings.keepOwnFix(talk.address, it)
+                            delay(30.seconds) // it is told again every few seconds, which is no reason to write a file each time
+                        }
+                }
+                launch {
                     talk.radio.mesh.mapNotNull { it.own?.longName?.ifBlank { null } }.distinctUntilChanged()
                         .collect { name -> talk.address?.let { settings.rename(it, name) } }
                 }
@@ -101,7 +110,7 @@ open class MainActivity : ComponentActivity() {
         val file = messagesOf(address)
         if (address != null && !file.exists()) File(filesDir, "messages").renameTo(file) // from when there was one file for all
         val messages = Messages(file)
-        return Talk(address, Radio(messages, settings.fixChannels(address)), messages)
+        return Talk(address, Radio(messages, settings.fixChannels(address), settings.ownFix(address)), messages)
     }
 
     private fun messagesOf(address: String?) = File(filesDir, if (address == null) "messages" else "messages $address")

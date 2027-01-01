@@ -46,6 +46,19 @@ class MeshTest {
     }
 
     @Test
+    fun `without a signal our radio is where it was when the app was last open`() {
+        val before = Fix(LatLng(45.0, -30.0), time = 500)
+        val silent = Mesh(ownFix = before).after(ready(node(OWN, "ME"), node(5, "ACE")))
+        assertEquals(before, silent.own?.fix)
+        assertNull(silent.nodes.getValue(5).fix, "nobody else is there")
+
+        val found = silent.after(ready(node(OWN, "ME", position(45.1, -30.1, time = 900))))
+        assertEquals(900, found.ownFix?.time)
+        assertEquals(900, found.after(ready(node(OWN, "ME", position(0.0, 0.0, time = 950)))).own?.fix?.time)
+        assertNull(Mesh().after(ready(node(OWN, "ME"))).own?.fix, "never told")
+    }
+
+    @Test
     fun `a position at 0,0 leaves the last known place, with its own time`() {
         val mesh = Mesh()
             .after(ready(node(OTHER, "ANN", position(45.0, -30.0, time = 100))))

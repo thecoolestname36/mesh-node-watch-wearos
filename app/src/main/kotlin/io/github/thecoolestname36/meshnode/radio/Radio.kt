@@ -67,10 +67,11 @@ import org.meshtastic.sdk.sendDirectMessageEncrypted
 class Radio(
     private val messages: Messages,
     fixChannels: Map<Int, Int> = emptyMap(),
+    ownFix: Fix? = null,
     private val refreshEvery: Duration = 10.seconds,
     private val stallsAfter: Duration = 10.seconds,
 ) {
-    private val state = MutableStateFlow(Mesh(fixChannels = fixChannels))
+    private val state = MutableStateFlow(Mesh(fixChannels = fixChannels, ownFix = ownFix))
     val mesh: StateFlow<Mesh> = state.asStateFlow()
 
     /** The open connection, and where its work runs. */

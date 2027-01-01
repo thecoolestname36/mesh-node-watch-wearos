@@ -29,6 +29,8 @@ data class Mesh(
     val fixChannels: Map<Int, Int> = emptyMap(),
     /** Where each moving node was heading when its position last came in. The radio does not keep this either. */
     val courses: Map<Int, Course> = emptyMap(),
+    /** Where our radio was when it last said so, also before the app was started. Without a GPS signal it says nothing. */
+    val ownFix: Fix? = null,
 ) {
     val own: Node? get() = nodes[ownNum]
 
@@ -84,7 +86,7 @@ fun Mesh.after(event: RadioSessionEvent): Mesh = when (event) {
             nodes = event.nodes.values.associate { it.num to it.toNode(nodes[it.num]) },
             channels = event.channels.orEmpty().toMeshChannels(lora),
             fixChannels = fixChannels.filterKeys { NodeId(it) in event.nodes },
-        )
+        ).withOwnFix()
     }
 
     is RadioSessionEvent.NodeChanged -> when (val change = event.change) {
@@ -132,7 +134,14 @@ private fun Position.course(): Course? {
     return if (speed >= WALKING) Course(track * DEGREES_PER_TRACK, speed, time) else null
 }
 
-private fun Mesh.with(node: NodeInfo) = copy(nodes = nodes + (node.num to node.toNode(nodes[node.num])))
+private fun Mesh.with(node: NodeInfo) =
+    copy(nodes = nodes + (node.num to node.toNode(nodes[node.num]))).let { if (node.num == ownNum) it.withOwnFix() else it }
+
+/** Keeps the place that our radio told, or gives it the one that is known from before. */
+private fun Mesh.withOwnFix(): Mesh {
+    val own = own ?: return this
+    return if (own.fix != null) copy(ownFix = own.fix) else copy(nodes = nodes + (own.num to own.copy(fix = ownFix)))
+}
 
 private fun NodeInfo.toNode(before: Node?): Node {
     val id = NodeId(num).toHex()

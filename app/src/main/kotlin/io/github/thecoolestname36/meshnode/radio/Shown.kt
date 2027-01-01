@@ -50,15 +50,21 @@ fun Mesh.stacks(nodes: List<Node>): List<Stack> {
     val spots = mutableListOf<Pair<WorldPoint, MutableList<Node>>>()
     (listOfNotNull(own) + nodes.sortedBy { it.num }).forEach { node ->
         val place = node.fix?.place?.toWorld() ?: return@forEach
-        val spot = spots.find { (first) -> place.isAtSpotOf(first) }
+        val reach = SPOT / place.groundScale // once for each node, not for each pair of them
+        val spot = spots.find { (first) ->
+            val east = first.east - place.east
+            val north = first.north - place.north
+            east * east + north * north < reach * reach // each node is compared with all spots, so without a root
+        }
         if (spot != null) spot.second += node else spots += place to mutableListOf(node)
     }
     return spots.map { (_, members) -> Stack(members.minWith(compareBy({ it.num != ownNum }, { !it.isFavourite }, { it.num })), members) }
 }
 
-private fun WorldPoint.isAtSpotOf(other: WorldPoint) = hypot(other.east - east, other.north - north) < SPOT / groundScale
-
-internal fun LatLng.isAtSpotOf(other: LatLng) = toWorld().isAtSpotOf(other.toWorld())
+internal fun LatLng.isAtSpotOf(other: LatLng): Boolean {
+    val (here, there) = toWorld() to other.toWorld()
+    return hypot(there.east - here.east, there.north - here.north) < SPOT / here.groundScale
+}
 
 /** Nearest first; nodes without a distance come last, the one heard most recently first. */
 fun Mesh.nearestFirst(nodes: List<Node>): List<Node> =

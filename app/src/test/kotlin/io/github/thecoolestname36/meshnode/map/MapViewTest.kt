@@ -52,6 +52,14 @@ class MapViewTest {
     }
 
     @Test
+    fun `a drag does not change the scale, so that what is drawn only has to be moved`() {
+        view.home = WorldPoint(-1.1e7, 4.8e6)
+        val before = view.viewport!!.scale
+        repeat(2000) { view.move(Offset(100f, 100f), Offset(103f, 113f), 1f, fingers = 1) }
+        assertEquals(1.0, view.viewport!!.scale / before, 1e-9)
+    }
+
+    @Test
     fun `it is the same after Android built the app anew`() {
         view.move(Offset(100f, 100f), Offset(120f, 100f), 2f, fingers = 1)
         assertEquals(view.viewport, savedAndRestored(view).apply { size = view.size }.viewport)

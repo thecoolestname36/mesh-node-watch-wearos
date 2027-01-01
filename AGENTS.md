@@ -206,6 +206,11 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
   lies over the next one. The bubbles of a chat have neither.
 - `MapView.viewport` changes with every step of a drag. Read it while drawing or in a `derivedStateOf` whose result seldom changes; one
   that others are derived from needs `structuralEqualityPolicy()`, or it passes on equal results too.
+- The nodes and waypoints are drawn on a layer of their own, which a drag only moves (`OnLayer` in `MapScreen.kt`). Android can record such
+  a layer again by itself, after the drawing that made it is over: nothing of that drawing may be used in it, or the app ends in a
+  `StackOverflowError`. So it gets a `Density` of its own, and not the one that `DrawScope.record` takes by itself.
+- `app/src/main/baseline-prof.txt` says which code the watch compiles when it installs the app. The libraries bring their own lists; without
+  ours, all of this app runs interpreted until the watch has seen enough of it.
 
 **Android**
 - Android cuts the network, but not Bluetooth, of an app that another screen covers. Over TCP the connection drops while writing.

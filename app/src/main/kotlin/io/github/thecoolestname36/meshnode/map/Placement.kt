@@ -9,19 +9,22 @@ import kotlin.math.sin
 data class PicturePoint(val x: Double, val y: Double)
 
 /** Where a picture lies on the world: around [middle], [width] by [height] before it is turned. */
-class Placement(val middle: WorldPoint, val width: Double, val height: Double, private val rotationDegrees: Double = 0.0) {
+class Placement(val middle: WorldPoint, val width: Double, val height: Double, rotationDegrees: Double = 0.0) {
 
     /** How far the picture is turned when north is up, the way a clock and Compose turn. KML turns the other way. */
     val clockwiseDegrees = -rotationDegrees.toFloat()
+
+    // Asked for often while the map is dragged, see sheetsToDraw.
+    private val cosine = cos(rotationDegrees.toRadians())
+    private val sine = sin(rotationDegrees.toRadians())
 
     /** The pixel that shows [point] in a picture of [pixelsWide] by [pixelsHigh]. Outside the picture, it is beyond an edge. */
     fun toPicture(point: WorldPoint, pixelsWide: Int, pixelsHigh: Int): PicturePoint {
         val east = point.east - middle.east
         val north = point.north - middle.north
         // The picture is turned counter-clockwise, so the point is turned back clockwise.
-        val turn = rotationDegrees.toRadians()
-        val right = east * cos(turn) + north * sin(turn)
-        val up = -east * sin(turn) + north * cos(turn)
+        val right = east * cosine + north * sine
+        val up = -east * sine + north * cosine
         return PicturePoint(x = (0.5 + right / width) * pixelsWide, y = (0.5 - up / height) * pixelsHigh)
     }
 

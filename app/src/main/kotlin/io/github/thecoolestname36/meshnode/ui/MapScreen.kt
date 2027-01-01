@@ -39,7 +39,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,8 +60,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toIntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.AlertDialog
@@ -94,6 +99,9 @@ import io.github.thecoolestname36.meshnode.radio.stacks
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.meshtastic.sdk.LatLng
@@ -286,21 +294,24 @@ private fun FieldView(
     val dots by rememberUpdatedState(remember(stacks, mesh, now) { stacks.mapNotNull { mesh.dotOf(it, now) } })
     val groupReach = with(LocalDensity.current) { GROUP_REACH.toPx() }
     // On a field everybody keeps the own name, however close. Seen from further away, names would only cover each other.
-    // It stays the same while the map is dragged, and only when it changes are the groups worked out again.
+    // It stays the same while the map is dragged, and changes in steps of a tenth while it is zoomed: only then are the groups worked
+    // out again, which takes a while with hundreds of nodes.
     val reach by remember {
         derivedStateOf(structuralEqualityPolicy()) {
             val scale = view.viewport?.scale
-            if (scale == null || view.size.minDimension / view.zoom < FIELD) 0f else (groupReach / scale).toFloat()
+            if (scale == null || view.size.minDimension / view.zoom < FIELD) 0.0 else 1.1.pow((ln(groupReach / scale) / ln(1.1)).roundToInt())
         }
     }
-    val drawn by remember { derivedStateOf { dots.drawn(reach.toDouble()) } }
+    val drawn by remember { derivedStateOf { dots.drawn(reach) } }
     // The newest is drawn last, over the others.
-    val spots = remember(pins) { pins.spots().asReversed().map { Mark(it.first(), it.first().place!!.toWorld(), it.size) } }
-    val marks by rememberUpdatedState(spots)
+    val spotsNow = remember(pins) { pins.spots().asReversed().map { Mark(it.first(), it.first().place!!.toWorld(), it.size) } }
+    val marks by rememberUpdatedState(spotsNow)
     val openPin by rememberUpdatedState(onOpenPin)
     val newPin by rememberUpdatedState(onNewPin)
     val feel = LocalHapticFeedback.current
     val text = rememberTextMeasurer(cacheSize = 256) // two for each dot, or it forgets each of them before its next turn
+    val layer = rememberGraphicsLayer()
+    val onLayer = remember(text, layer) { OnLayer() }
 
     Canvas(
         Modifier
@@ -353,21 +364,59 @@ private fun FieldView(
     ) {
         // Everything that changes with a drag is read here, so that a drag draws again, and builds nothing anew.
         val shown = view.viewport ?: return@Canvas
-        val (groups, dots) = drawn
+        val nodes = drawn
+        val spots = marks
         toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, shown) } }
         if (field != null) drawPicture(field, shown) // the field's own map is the best there is
-        dots.forEach { drawWithin(it, if (it.isOwn) Look.Own else Look.Node, shown) }
-        marks.forEach { drawMark(it, shown.toScreen(it.at), text) }
-        // The names first, so that none covers a dot or a group.
-        dots.forEach { dot ->
-            val at = shown.toScreen(dot.at)
-            // To the right of its dot, so a dot beyond the left edge can still show a part of its name.
-            val isNear = at.x in -NAME_REACH.toPx()..size.width && at.y in -NAME_HEIGHT.toPx()..size.height + NAME_HEIGHT.toPx()
-            if (isNear) drawName(dot, at, text)
+        // Dragging the map only moves the layer. It is drawn anew when something on it changes, and when it was moved so far that what
+        // lies beyond its margin comes into view. Zooming changes it with every step, so then a margin would be of no use.
+        val isZooming = onLayer.view?.hasScaleOf(shown) == false
+        val isSame = !isZooming && onLayer.nodes === nodes && onLayer.marks === spots
+        var moved = onLayer.view?.takeIf { isSame }?.let { shown.toScreen(it.centre) - center } ?: Offset.Zero
+        if (!isSame || abs(moved.x) > onLayer.margin || abs(moved.y) > onLayer.margin) {
+            val margin = if (isZooming) 0f else size.minDimension / 3
+            onLayer.nodes = nodes
+            onLayer.marks = spots
+            onLayer.view = shown
+            onLayer.margin = margin
+            // Android may do this again by itself, long after this drawing is over, so nothing of the drawing may be in it.
+            layer.record(Density(density, fontScale), layoutDirection, size.toIntSize()) { drawNodes(nodes, spots, shown, margin, text) }
+            moved = Offset.Zero
         }
-        groups.forEach { drawGroup(it, shown.toScreen(it.at), text) }
-        dots.forEach { drawDot(it, shown.toScreen(it.at)) }
+        translate(moved.x, moved.y) { drawLayer(layer) }
     }
+}
+
+/** What the layer with the nodes shows, and from where. Not a state: only the drawing looks at it, and nothing follows from a change. */
+private class OnLayer {
+    var nodes: Drawn? = null
+    var marks: List<Mark>? = null
+    var view: Viewport? = null
+    var margin = 0f
+}
+
+/** The scale is worked out anew for each step of a drag, with a tiny difference each time. */
+private fun Viewport.hasScaleOf(other: Viewport) = size == other.size && abs(scale / other.scale - 1) < 1e-6
+
+/** @param margin how far beyond the edges of the screen it has to be complete */
+private fun DrawScope.drawNodes(nodes: Drawn, marks: List<Mark>, view: Viewport, margin: Float, text: TextMeasurer) {
+    val (groups, dots) = nodes
+    val reach = margin + NAME_HEIGHT.toPx() // more than any dot, group or emoji needs
+    val (wide, high) = -reach..size.width + reach to -reach..size.height + reach
+    fun isNear(at: Offset) = at.x in wide && at.y in high
+    val places = dots.map { view.toScreen(it.at) }
+    dots.forEachIndexed { i, dot -> drawWithin(dot, places[i], if (dot.isOwn) Look.Own else Look.Node, view, margin) }
+    marks.forEach { mark ->
+        val at = view.toScreen(mark.at)
+        if (at.x in -margin - NAME_REACH.toPx()..size.width + reach && at.y in high) drawMark(mark, at, text)
+    }
+    // The names first, so that none covers a dot or a group.
+    dots.forEachIndexed { i, dot ->
+        // To the right of its dot, so a dot beyond the left edge can still show a part of its name.
+        if (places[i].x in -margin - NAME_REACH.toPx()..size.width + margin && places[i].y in high) drawName(dot, places[i], text)
+    }
+    groups.forEach { group -> view.toScreen(group.at).let { if (isNear(it)) drawGroup(group, it, text) } }
+    dots.forEachIndexed { i, dot -> if (isNear(places[i])) drawDot(dot, places[i]) }
 }
 
 /**
@@ -425,17 +474,17 @@ private fun DrawScope.drawPicture(map: PlacedPicture, view: Viewport) {
 }
 
 /** The circle that a node is somewhere in, when it shares only an approximate place. */
-private fun DrawScope.drawWithin(dot: Dot, colour: Color, view: Viewport) {
+private fun DrawScope.drawWithin(dot: Dot, at: Offset, colour: Color, view: Viewport, margin: Float) {
     val within = dot.within ?: return
     val radius = (within / dot.at.groundScale * view.scale).toFloat()
-    val at = view.toScreen(dot.at)
+    val reach = radius + margin
+    if (at.x !in -reach..size.width + reach || at.y !in -reach..size.height + reach) return
     drawCircle(colour, radius, at, 0.12f * dot.opacity)
     drawCircle(colour, radius, at, 0.6f * dot.opacity, Stroke(1.dp.toPx()))
 }
 
 /** A waypoint: its emoji stands on the place, with the name next to it, and how many there are when it is not alone. */
 private fun DrawScope.drawMark(mark: Mark, at: Offset, text: TextMeasurer) {
-    if (at.x !in -NAME_REACH.toPx()..size.width + NAME_HEIGHT.toPx() || at.y !in 0f..size.height + NAME_HEIGHT.toPx()) return
     val emoji = text.measure(mark.pin.emoji, PIN_STYLE, maxLines = 1)
     val corner = at - Offset(emoji.size.width / 2f, emoji.size.height.toFloat())
     val title = mark.pin.waypoint.name

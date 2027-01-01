@@ -73,12 +73,14 @@ data class TopoSheet(val level: Int, val west: Int, val south: Int) {
  * is still empty.
  */
 fun Viewport.sheetsToDraw(saved: Collection<TopoSheet>): List<TopoSheet> {
+    val corners = listOf(toWorld(Offset.Zero), toWorld(Offset(size.width, size.height)))
     // Between two sheets there is no gap, or one of at least a quarter of a sheet, which is wider than the steps of this grid.
     val steps = 0..GRID
-    val points = steps.flatMap { x -> steps.map { y -> toWorld(Offset(size.width * x / GRID, size.height * y / GRID)) } }
+    val points by lazy(LazyThreadSafetyMode.NONE) { steps.flatMap { x -> steps.map { y -> toWorld(Offset(size.width * x / GRID, size.height * y / GRID)) } } }
     val chosen = mutableListOf<TopoSheet>()
     for ((_, sheets) in saved.groupBy { it.level }.toSortedMap(reverseOrder())) {
-        if (points.all { point -> chosen.any { point in it.placement } }) break
+        // Mostly one sheet covers the whole screen, which two corners tell: no sheet is turned.
+        if (chosen.any { sheet -> corners.all { it in sheet.placement } } || points.all { point -> chosen.any { point in it.placement } }) break
         chosen += sheets.filter { scale / it.scale >= SMALLEST && isOnScreen(it.placement) }
     }
     return chosen.reversed()

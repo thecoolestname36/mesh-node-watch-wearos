@@ -19,8 +19,15 @@ import kotlin.math.exp
  */
 @Stable
 class MapView(chosen: WorldPoint? = null, zoomed: Double? = null) {
+    /** What the user chose, in one piece: a drag changes both, and each change is told to all that looks at it. */
+    private data class Choice(val centre: WorldPoint?, val zoom: Double?)
+
+    private var choice by mutableStateOf(Choice(chosen, zoomed))
+
     /** The middle that the user chose, or null to follow [home]. */
-    var chosen by mutableStateOf(chosen)
+    var chosen
+        get() = choice.centre
+        set(centre) { choice = choice.copy(centre = centre) }
 
     /** The own place. As long as that is not known, it is the middle of the built-in map. */
     var home by mutableStateOf<WorldPoint?>(null)
@@ -30,12 +37,11 @@ class MapView(chosen: WorldPoint? = null, zoomed: Double? = null) {
 
     /** The [zoom] until the user chooses one. */
     var opening by mutableDoubleStateOf(1.0)
-    private var zoomed by mutableStateOf(zoomed)
 
     val centre get() = chosen ?: home
 
     /** Pixels for each metre on the ground. */
-    val zoom get() = zoomed ?: opening
+    val zoom get() = choice.zoom ?: opening
 
     /** Null as long as there is no place to show, or no screen to show it on. */
     val viewport get() = centre?.takeUnless { size.isEmpty() }?.let { Viewport(it, zoom * it.groundScale, size) }
@@ -46,7 +52,7 @@ class MapView(chosen: WorldPoint? = null, zoomed: Double? = null) {
     fun turn(pixels: Float) = zoomTo(zoom * exp(pixels / ZOOM_PIXELS))
 
     fun zoomTo(pixelsPerMetre: Double) {
-        zoomed = pixelsPerMetre.coerceIn(zooms)
+        choice = choice.copy(zoom = pixelsPerMetre.coerceIn(zooms))
     }
 
     /** Moves what is under [from] to [to], and makes the map [times] as large. */
@@ -54,15 +60,14 @@ class MapView(chosen: WorldPoint? = null, zoomed: Double? = null) {
         val view = viewport ?: return
         val ground = view.centre.groundScale
         val now = view.moved(from, to, times.toDouble(), zooms.start * ground..zooms.endInclusive * ground)
-        zoomTo(now.scale / now.centre.groundScale)
         // Two fingers only zoom while the map follows the own dot, so that it goes on doing that.
-        if (fingers == 1 || chosen != null) chosen = now.centre
+        choice = Choice(if (fingers == 1 || chosen != null) now.centre else null, (now.scale / now.centre.groundScale).coerceIn(zooms))
     }
 
     companion object {
         /** So that it is the same after Android built the app anew. */
         val Saver = listSaver<MapView, Double?>(
-            save = { listOf(it.chosen?.east, it.chosen?.north, it.zoomed) },
+            save = { listOf(it.chosen?.east, it.chosen?.north, it.choice.zoom) },
             restore = { (east, north, zoomed) -> MapView(if (east != null && north != null) WorldPoint(east, north) else null, zoomed) },
         )
     }

@@ -59,7 +59,7 @@ If you know the official Meshtastic app, you know your way around: the pages hav
 4. **Download a map** when the app offers it. That needs internet: Wi-Fi, or your phone nearby.
 
 **Before you go somewhere without signal**, download its map at home: zoom out, drag to
-the place, zoom in and tap the check mark next to "Download".
+the place, zoom in and tap the green button next to "Download".
 
 **Set your radio's GPS update interval to 10 seconds or less** if you want your own dot to follow you. The default is two minutes.
 
@@ -75,7 +75,7 @@ the place, zoom in and tap the check mark next to "Download".
 | Know when a timer is done | It flashes orange below the clock. There is no sound or vibration, and nothing outside the app |
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
-| Put away the offer to download a map | The X next to "Download". It is offered again when you leave that area or zoom to another level of detail, and when you come back |
+| Get the offer to download a map out of the way | The red X next to "Download" folds it up into one green button, and a tap on that unfolds it. It also unfolds in another area or at another level of detail |
 | Go back to yourself | Tap an empty spot on the map |
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
 | Read about a node | Tap its dot, or pick it under "Nodes" |
@@ -144,7 +144,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 | Your own dot is missing, and the map says "No GPS position" | The radio has no GPS signal yet, or no GPS. Without a signal the map shows where the radio was last, with the age of that place, as soon as the app has seen it once. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
 | Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Settings", "Positions from". Or their channel is switched off there. |
-| The map is blurred | You are looking at a rougher map from close up. Tap the check mark next to "Download". If you tapped the X there, zoom out and in again: then it is offered once more. |
+| The map is blurred | You are looking at a rougher map from close up. Tap the green download button, and once more next to "Download" if it was folded up. |
 | "Download failed" | The watch has no internet at the moment. |
 
 ## Privacy

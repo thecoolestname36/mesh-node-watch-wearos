@@ -121,7 +121,7 @@ class TopoSheetTest {
     }
 
     @Test
-    fun `a map that was turned down is offered again only in another area or at another level of detail`() {
+    fun `the offer of a map stays folded until the map shows another area or another level of detail`() {
         val turnedDown = view(400.0).bestSheet()
 
         assertTrue(view(400.0).isStillAt(turnedDown))

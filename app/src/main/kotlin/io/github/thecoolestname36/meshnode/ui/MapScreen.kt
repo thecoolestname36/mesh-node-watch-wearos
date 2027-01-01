@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -151,10 +152,10 @@ fun MapScreen(
     val offersMap by remember(field, sheets) {
         derivedStateOf {
             val shown = view.viewport?.takeUnless { field != null && it.centre in field.placement }
-            shown != null && turnedDown?.let(shown::isStillAt) != true && shown.lacksMap(sheets)
+            shown != null && shown.lacksMap(sheets)
         }
     }
-    // Forgotten as soon as the map shows something else, so that it is offered again after coming back.
+    // Forgotten as soon as the map shows something else, so that the offer is unfolded again after coming back.
     val hasLeft by remember { derivedStateOf { turnedDown?.let { view.viewport?.isStillAt(it) } == false } }
     LaunchedEffect(hasLeft) { if (hasLeft) turnedDown = null }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -190,8 +191,9 @@ fun MapScreen(
             }
             if (offersMap && saving != Saving.Busy) {
                 MapOffer(
-                    onYes = { view.centre?.let(onSaveMap) },
-                    onNo = { turnedDown = view.viewport?.bestSheet() },
+                    isFolded = turnedDown != null && !hasLeft,
+                    onFold = { turnedDown = if (it) view.viewport?.bestSheet() else null },
+                    onDownload = { view.centre?.let(onSaveMap) },
                     Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
                 )
             }
@@ -213,16 +215,23 @@ fun MapScreen(
     )
 }
 
-/** Offers to download a map of what is on the screen: a check mark for yes, and an X that takes the offer away. */
+/** Offers to download a map of what is on the screen. The X folds it up into one button, where the X was, which unfolds it again. */
 @Composable
-private fun MapOffer(onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
+private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: () -> Unit, modifier: Modifier) {
+    Box(if (isFolded) modifier.offset(x = 59.dp) else modifier, contentAlignment = Alignment.Center) {
         // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
-        Box(Modifier.matchParentSize().padding(vertical = 4.dp).background(Look.Black, CircleShape).border(Look.Outline, CircleShape))
-        Row(Modifier.pointerInput(Unit) { detectTapGestures { } }, verticalAlignment = Alignment.CenterVertically) {
-            OfferButton(R.drawable.ic_check, "Download map", Look.Node, onYes)
-            Text("Download", color = Look.Text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            OfferButton(R.drawable.ic_close, "Not now", Look.Text, onNo)
+        Box(
+            (if (isFolded) Modifier.size(32.dp) else Modifier.matchParentSize().padding(vertical = 4.dp))
+                .background(Look.Black, CircleShape).border(Look.Outline, CircleShape),
+        )
+        if (isFolded) {
+            OfferButton(R.drawable.ic_download, "Show download", Look.Node) { onFold(false) }
+        } else {
+            Row(Modifier.pointerInput(Unit) { detectTapGestures { } }, verticalAlignment = Alignment.CenterVertically) {
+                OfferButton(R.drawable.ic_download, "Download map", Look.Node, onDownload)
+                Text("Download", color = Look.Text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                OfferButton(R.drawable.ic_close, "Not now", Look.Dismiss) { onFold(true) }
+            }
         }
     }
 }
@@ -230,7 +239,7 @@ private fun MapOffer(onYes: () -> Unit, onNo: () -> Unit, modifier: Modifier) {
 @Composable
 private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onClick: () -> Unit) =
     Box(Modifier.size(46.dp, 40.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), says, Modifier.size(20.dp), colour)
+        Icon(painterResource(icon), says, Modifier.size(24.dp).background(colour, CircleShape).padding(3.dp), Look.Black)
     }
 
 /** Keeps which map was turned down while another page shows. */

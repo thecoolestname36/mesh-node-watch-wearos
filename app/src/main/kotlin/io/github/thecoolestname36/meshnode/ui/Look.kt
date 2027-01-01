@@ -30,6 +30,9 @@ object Look {
     val Connecting = Color(0xFFFF8800)
     val NotConnected = Color(0xFFE05252)
 
+    /** Of the X that folds up an offer. */
+    val Dismiss = NotConnected
+
     /** How much an idle node still shows. */
     const val IDLE_OPACITY = 0.55f
 

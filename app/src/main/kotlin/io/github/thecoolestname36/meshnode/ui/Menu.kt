@@ -3,6 +3,7 @@ package io.github.thecoolestname36.meshnode.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,8 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -154,9 +162,9 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
             .hierarchicalFocusGroup(active = true),
     ) {
         Column(
-            Modifier.padding(top = 23.dp, bottom = 45.dp).requestFocusOnHierarchyActive() // between the time and the X
+            Modifier.padding(top = 23.dp).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
-                .padding(horizontal = 30.dp, vertical = 2.dp),
+                .padding(start = 30.dp, end = 30.dp, top = 2.dp, bottom = 47.dp), // the last row ends above the X
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Page.entries.forEach { page ->
@@ -183,6 +191,21 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
             }
         }
     }
+}
+
+/** Lets the rows fade towards an edge behind which there are more, so that one sees them go on, also behind the X. */
+private fun Modifier.fadeWhereMore(scroll: ScrollState) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val before = (scroll.value / 24.dp.toPx()).coerceIn(0f, 1f) // little by little, or it would jump
+    val after = ((scroll.maxValue - scroll.value) / 24.dp.toPx()).coerceIn(0f, 1f)
+    fun rest(of: Float) = Color.Black.copy(alpha = 1f - of)
+    val top = 14.dp.toPx()
+    val foot = size.height - 60.dp.toPx()
+    drawRect(Brush.verticalGradient(listOf(rest(before), Color.Black), endY = top), size = Size(size.width, top), blendMode = BlendMode.DstIn)
+    drawRect(
+        Brush.verticalGradient(listOf(Color.Black, rest(after)), startY = foot, endY = size.height),
+        topLeft = Offset(0f, foot), size = Size(size.width, size.height - foot), blendMode = BlendMode.DstIn,
+    )
 }
 
 /**

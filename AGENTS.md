@@ -213,8 +213,9 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - The nodes and waypoints are drawn on a layer of their own, which a drag only moves (`OnLayer` in `MapScreen.kt`). Android can record such
   a layer again by itself, after the drawing that made it is over: nothing of that drawing may be used in it, or the app ends in a
   `StackOverflowError`. So it gets a `Density` of its own, and not the one that `DrawScope.record` takes by itself.
-- `app/src/main/baseline-prof.txt` says which code the watch compiles when it installs the app. The libraries bring their own lists; without
-  ours, all of this app runs interpreted until the watch has seen enough of it.
+- `app/src/main/baseline-prof.txt` says which code the watch compiles when it installs the app. Compose brings its own
+  list, but the Meshtastic SDK, its messages, coroutines and the XML reader do not, so they are in ours. A new library that runs while the
+  app starts or connects belongs there too. Without it the watch interprets that code and loads its classes one by one.
 
 **Android**
 - Android cuts the network, but not Bluetooth, of an app that another screen covers. Over TCP the connection drops while writing.
@@ -228,6 +229,8 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
   address of the radio unless it is given another name.
 
 **Maps**
+- The picture of the built-in map is read only once it can be on the screen (`FieldMap.load`). Before that, only its place and size are
+  known. Read at each start it took most of the work of the first seconds, and 12 MB, also for somebody who is nowhere near.
 - Pictures are kept as `HARDWARE` bitmaps, or Android holds each of them twice: 12 MB for a map of 2321 x 1296, 7 MB for a sheet. Such a
   picture cannot be read or drawn into, only shown.
 - Everything is placed in web mercator (EPSG:3857), in metres at the equator. Multiply by `groundScale` for metres on the ground.

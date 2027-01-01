@@ -129,5 +129,5 @@ open class MainActivity : ComponentActivity() {
     private fun waypointsOf(address: String?) = File(filesDir, if (address == null) "waypoints" else "waypoints $address")
 
     private fun readMap(): MapState =
-        readFieldMap(assets.open("map.kmz").use { it.readBytes() })?.let(MapState::Ready) ?: MapState.Unreadable
+        readFieldMap { assets.open("map.kmz") }?.let(MapState::Ready) ?: MapState.Unreadable
 }

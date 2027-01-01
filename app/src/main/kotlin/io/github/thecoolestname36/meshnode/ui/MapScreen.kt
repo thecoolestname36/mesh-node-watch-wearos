@@ -72,6 +72,7 @@ import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import io.github.thecoolestname36.meshnode.map.FieldMap
 import io.github.thecoolestname36.meshnode.map.MapView
 import io.github.thecoolestname36.meshnode.map.Missing
 import io.github.thecoolestname36.meshnode.map.PlacedPicture
@@ -257,7 +258,7 @@ private fun List<Dot>.drawn(reach: Double): Drawn {
 
 @Composable
 private fun FieldView(
-    field: PlacedPicture?,
+    field: FieldMap?,
     saved: SavedMaps,
     sheets: Set<TopoSheet>,
     pictures: MutableMap<TopoSheet, PlacedPicture>,
@@ -292,6 +293,9 @@ private fun FieldView(
             withContext(Dispatchers.Default) { readPicture(bytes, Bitmap.Config.RGB_565) }?.let { PlacedPicture(it, sheet.placement) }
         }
     }
+
+    val isFieldNear by remember(field) { derivedStateOf { field != null && view.viewport?.mayShow(field.placement) == true } }
+    LaunchedEffect(field, isFieldNear) { if (isFieldNear) field?.load() }
 
     val dots by rememberUpdatedState(remember(stacks, mesh, now) { stacks.mapNotNull { mesh.dotOf(it, now) } })
     val groupReach = with(LocalDensity.current) { GROUP_REACH.toPx() }
@@ -369,7 +373,7 @@ private fun FieldView(
         val nodes = drawn
         val spots = marks
         toDraw.forEach { sheet -> pictures[sheet]?.let { drawPicture(it, shown) } }
-        if (field != null) drawPicture(field, shown) // the field's own map is the best there is
+        field?.picture?.let { drawPicture(it, shown) } // the field's own map is the best there is
         // Dragging the map only moves the layer. It is drawn anew when something on it changes, and when it was moved so far that what
         // lies beyond its margin comes into view. Zooming changes it with every step, so then a margin would be of no use.
         val isZooming = onLayer.view?.hasScaleOf(shown) == false

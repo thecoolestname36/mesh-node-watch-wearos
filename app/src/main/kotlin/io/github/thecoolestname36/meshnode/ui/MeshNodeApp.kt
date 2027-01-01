@@ -38,6 +38,7 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.currentBackStackEntryAsState
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import io.github.thecoolestname36.meshnode.map.FieldMap
 import io.github.thecoolestname36.meshnode.map.PlacedPicture
 import io.github.thecoolestname36.meshnode.map.SavedMaps
 import io.github.thecoolestname36.meshnode.map.TopoSheet
@@ -344,7 +345,7 @@ internal fun pageOf(route: String?): Page = when (route?.substringBefore('/')) {
 sealed interface MapState {
     data object Loading : MapState
     data object Unreadable : MapState
-    class Ready(val map: PlacedPicture) : MapState
+    class Ready(val map: FieldMap) : MapState
 }
 
 /** The time, often enough for the ages on the screen. */

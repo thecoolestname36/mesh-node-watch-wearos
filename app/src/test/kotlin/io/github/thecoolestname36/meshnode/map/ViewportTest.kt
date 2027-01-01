@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ViewportTest {
     private val view = Viewport(WorldPoint(100.0, 50.0), scale = 2.0, Size(480f, 480f))
@@ -42,5 +44,15 @@ class ViewportTest {
 
         assertEquals(view, view.moved(finger, finger, times = 1.5, limits = 0.5..2.0))
         assertEquals(view.toWorld(finger), view.moved(finger, finger, times = 0.1, limits = 0.5..2.0).toWorld(finger))
+    }
+
+    @Test
+    fun `a picture counts as on the screen when any part of it may be, and not when it is far away`() {
+        fun at(east: Double, turned: Double = 0.0) = Placement(WorldPoint(east, 50.0), width = 400.0, height = 40.0, rotationDegrees = turned)
+
+        assertTrue(view.mayShow(at(100.0)), "in the middle")
+        assertTrue(view.mayShow(at(415.0)), "its edge only") // the screen shows 120 m to each side
+        assertTrue(view.mayShow(Placement(WorldPoint(100.0, 360.0), 400.0, 40.0, rotationDegrees = 90.0)), "only because it is turned")
+        assertFalse(view.mayShow(at(5_000.0)))
     }
 }

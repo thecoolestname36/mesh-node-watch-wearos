@@ -92,7 +92,7 @@ class MapFileTest {
     fun `the picture comes out of the kmz, also with spaces in its name`() {
         val picture = byteArrayOf(1, 2, 3)
         val map =
-            readMapFile(
+            read(
                 zip(
                     "files/other.png" to byteArrayOf(9),
                     "files/a picture 2.png" to picture,
@@ -100,22 +100,24 @@ class MapFileTest {
                 ),
             )
 
-        assertContentEquals(picture, map?.picture)
+        assertContentEquals(picture, map?.picture { it.readBytes() })
     }
 
     @Test
     fun `a kmz without its picture or without a kml is no map`() {
-        assertNull(readMapFile(zip("doc.kml" to "<kml>${overlay("a.png")}</kml>".encodeToByteArray())))
-        assertNull(readMapFile(zip("a.png" to byteArrayOf(1))))
-        assertNull(readMapFile(byteArrayOf()))
+        assertNull(read(zip("doc.kml" to "<kml>${overlay("a.png")}</kml>".encodeToByteArray()))?.picture { it.readBytes() })
+        assertNull(read(zip("a.png" to byteArrayOf(1))))
+        assertNull(read(byteArrayOf()))
     }
 
     @Test
     fun `the sample map can be read`() {
-        val map = assertNotNull(readMapFile(File("../maps/sample.kmz").readBytes()))
+        val map = assertNotNull(read(File("../maps/sample.kmz").readBytes()))
 
-        assertContentEquals("PNG".encodeToByteArray(), map.picture.copyOfRange(1, 4))
+        assertContentEquals("PNG".encodeToByteArray(), map.picture { it.readBytes() }?.copyOfRange(1, 4))
     }
+
+    private fun read(kmz: ByteArray) = readMapFile { kmz.inputStream() }
 
     private fun overlay(href: String, inBox: String = "", after: String = "") =
         """

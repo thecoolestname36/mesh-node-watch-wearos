@@ -121,8 +121,13 @@ private fun Label(
 internal fun SteadyText(text: String, colour: Color, style: TextStyle) {
     val even = style.copy(fontFeatureSettings = "tnum") // digits of the same width, where the font has them
     val measurer = rememberTextMeasurer()
-    val pattern = text.map { if (it.isDigit()) '0' else it }.joinToString("")
-    val width = remember(pattern, even, measurer) { ('0'..'9').maxOf { measurer.measure(pattern.replace('0', it), even).size.width } }
+    // All digits at once: to try the whole text with each of them took a tenth of the time until the app showed anything.
+    val widest = remember(even, measurer) {
+        val digits = measurer.measure("0123456789", even)
+        ('0'..'9').maxBy { digits.getBoundingBox(it - '0').width }
+    }
+    val pattern = text.map { if (it.isDigit()) widest else it }.joinToString("")
+    val width = remember(pattern, even, measurer) { measurer.measure(pattern, even).size.width }
     // From the left, so that only what changes can move.
     Text(text, Modifier.width(with(LocalDensity.current) { width.toDp() }), color = colour, maxLines = 1, softWrap = false, style = even)
 }

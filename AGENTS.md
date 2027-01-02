@@ -236,6 +236,8 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - The list of a page is `PageRows`, which fades its rows behind the clock and the menu button and lets no tap through there: a finger that
   just missed the button opened a row. It takes the start of a touch away from the rows, so that a drag still scrolls. Only the lists in a
   `Dialog`, which covers both buttons, go without it.
+- A `CurvedLayout` is built again whenever what is passed into it changes, which draws the screen twice. What changes with each second is
+  read only inside its composables, as `letters` in `ClockLabel` does, and so not given to the curved text of Wear OS.
 - `MapView.viewport` changes with every step of a drag. Read it while drawing or in a `derivedStateOf` whose result seldom changes; one
   that others are derived from needs `structuralEqualityPolicy()`, or it passes on equal results too.
 - The nodes and waypoints are drawn on a layer of their own, which a drag only moves (`OnLayer` in `MapScreen.kt`). Android can record such
@@ -287,10 +289,12 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - Distances in feet, and in miles from one mile on.
 - The clock is always in the middle at the top, also while a list scrolls (`PageScaffold`), a button like the one for the menu, with a
   stopwatch on its left and a timer on its right. The three lie along the round edge, each in an outline of its own, drawn with the curved
-  layout of Wear OS and nothing of our own. On the map the outlines of the two hold their times. Where rows scroll behind the clock, which
-  is on every other page and in both menus, each is only a circle with its icon. With one of them alone the clock stays in the middle: the
-  maintainer found the pair centred as a whole badly balanced. The outlines do not change their width with each second. A timer that is
-  done flashes there, and does nothing else: no sound, no vibration, no alert while the app is closed. The maintainer chose so.
+  layout of Wear OS and nothing of our own. Only the outlines take a tap, as the maintainer chose. The curved layout does not tell where
+  they are, so `ClockLabel` marks their ends and reads where those land. On the map the outlines of the two hold their times. Where rows
+  scroll behind the clock, which is on every other page and in both menus, each is only a circle with its icon. With one of them alone the
+  clock stays in the middle: the maintainer found the pair centred as a whole badly balanced. The outlines do not change their width with
+  each second. A timer that is done flashes there, and does nothing else: no sound, no vibration, no alert while the app is closed. The
+  maintainer chose so.
 - A menu opens with the current page in the middle, as far as the list allows, and fades where it goes on.
 - Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
   of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are

@@ -9,7 +9,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
@@ -26,7 +25,7 @@ fun FilterScreen(
     onShowAll: () -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {

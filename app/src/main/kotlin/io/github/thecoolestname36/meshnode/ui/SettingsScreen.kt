@@ -18,7 +18,6 @@ import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.RadioButton
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import io.github.thecoolestname36.meshnode.BuildConfig
@@ -45,7 +44,7 @@ fun SettingsScreen(
 ) {
     val list = rememberTransformingLazyColumnState()
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader { Text("Settings") }
@@ -128,7 +127,7 @@ fun SettingsScreen(
 @Composable
 fun AgeScreen(maxAge: MaxAge, onPick: (MaxAge) -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader { Text("Positions from") }

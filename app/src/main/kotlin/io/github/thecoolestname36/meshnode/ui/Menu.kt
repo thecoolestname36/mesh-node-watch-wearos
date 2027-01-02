@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.ScrollInfoProvider
 import androidx.wear.compose.foundation.hierarchicalFocusGroup
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
@@ -71,6 +73,7 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import io.github.thecoolestname36.meshnode.R
@@ -117,6 +120,17 @@ internal fun LinkIcon(link: Link, size: Dp = 20.dp, colour: Color = link.colour,
         else -> R.drawable.ic_cached
     }
     Icon(painterResource(icon), description, Modifier.size(size), colour)
+}
+
+/** A page with a list and its scroll bar. The clock stays where it is: Wear OS would move it off the screen with the rows. */
+@Composable
+internal fun PageScaffold(list: TransformingLazyColumnState, content: @Composable BoxScope.(PaddingValues) -> Unit) {
+    val scroll = remember(list) {
+        object : ScrollInfoProvider by ScrollInfoProvider(list) {
+            override val isScrollAwayValid = false
+        }
+    }
+    ScreenScaffold(scrollInfoProvider = scroll, scrollIndicator = { ScrollIndicator(list, Modifier.align(Alignment.CenterEnd)) }, content = content)
 }
 
 /**

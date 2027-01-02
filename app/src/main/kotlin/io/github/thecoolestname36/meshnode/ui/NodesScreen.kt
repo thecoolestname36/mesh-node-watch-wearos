@@ -9,7 +9,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
@@ -30,7 +29,7 @@ fun NodesScreen(
 ) {
     val list = rememberTransformingLazyColumnState()
     val nodes = mesh.nearestFirst(mesh.shown(hiddenChannels))
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {
@@ -51,7 +50,7 @@ fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, 
     val list = rememberTransformingLazyColumnState()
     val spot = mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)).find { stack -> stack.members.any { it.num == num } }
     val nodes = spot?.members.orEmpty().sortedByDescending { it.fix?.time }
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {

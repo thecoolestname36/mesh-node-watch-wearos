@@ -21,7 +21,6 @@ import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
@@ -36,7 +35,7 @@ fun ConnectScreen(
     onAdd: (() -> Unit)?,
 ) {
     val list = rememberTransformingLazyColumnState()
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {
@@ -81,7 +80,7 @@ fun OneRadioScreen(
 ) {
     val list = rememberTransformingLazyColumnState()
     var isAsking by rememberSaveable { mutableStateOf(false) }
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {

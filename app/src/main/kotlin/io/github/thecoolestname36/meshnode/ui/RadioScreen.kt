@@ -100,7 +100,7 @@ private fun AskToAllow(onAnswer: () -> Unit) {
 private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (NearbyRadio) -> Unit) {
     val radios by remember { bluetooth.nearby() }.collectAsStateWithLifecycle(emptyList())
     val list = rememberTransformingLazyColumnState()
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {

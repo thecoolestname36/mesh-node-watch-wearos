@@ -62,7 +62,7 @@ import io.github.thecoolestname36.meshnode.radio.isOwn
 fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
     val chats = mesh.chats(messages)
     val list = rememberTransformingLazyColumnState()
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {
@@ -138,7 +138,7 @@ fun ChatScreen(
         replyTo = answered?.id ?: 0
         input(if (answered == null) "To $name" else "Reply to ${mesh.writerOf(answered)}")
     }
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item {
                 ListHeader {

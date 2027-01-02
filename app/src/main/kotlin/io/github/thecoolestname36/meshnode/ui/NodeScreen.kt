@@ -15,7 +15,6 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Node
@@ -28,7 +27,7 @@ import java.util.Locale
 fun NodeScreen(mesh: Mesh, num: Int, now: Int, onWrite: () -> Unit, onRequestInfo: () -> Unit) {
     val list = rememberTransformingLazyColumnState()
     val node = mesh.nodes[num]
-    ScreenScaffold(list) { padding ->
+    PageScaffold(list) { padding ->
         PageRows(list, padding) {
             item { ListHeader { Text(node?.longName ?: "Gone from the radio", textAlign = TextAlign.Center) } }
             items(node?.let { mesh.facts(it, now) }.orEmpty()) { (name, value) ->

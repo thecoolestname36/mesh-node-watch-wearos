@@ -36,6 +36,14 @@ class ClocksTest {
     }
 
     @Test
+    fun `a timer says how long it has left, and a stopwatch, a pause and one that is done say nothing`() {
+        assertEquals(listOf<Long?>(60_000, 1, null), listOf(1_000L, 60_999, 61_000).map(timer::untilDone))
+        assertEquals(50_000, timer.toggled(11_000).toggled(500_000).untilDone(500_000), "it went on after a pause")
+        assertNull(timer.toggled(11_000).untilDone(12_000))
+        assertNull(watch.untilDone(2_000))
+    }
+
+    @Test
     fun `a pause does not count`() {
         val paused = watch.toggled(11_000)
         assertEquals("0:10", paused.text(500_000))

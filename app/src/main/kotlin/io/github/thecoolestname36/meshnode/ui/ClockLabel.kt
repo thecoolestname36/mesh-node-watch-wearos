@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,8 +45,13 @@ import kotlinx.coroutines.delay
 
 private val LABEL_HEIGHT = 20.dp
 
+private val GAP = 3.dp
+
 /** How far the icons beside the clock hang below it, or the round edge would cut them. */
 private val ROUND_EDGE = 6.dp
+
+/** Where the rows of a menu begin while there are icons beside the clock. */
+internal val BELOW_ICONS = GAP + ROUND_EDGE + LABEL_HEIGHT + GAP
 
 /**
  * The time of day, as a button like the one for the menu, with a stopwatch and a timer. Below it they show their times, side by side, or
@@ -58,6 +62,7 @@ private val ROUND_EDGE = 6.dp
 fun ClockLabel(stopwatch: Count?, timer: Count?, isCompact: Boolean, onClick: () -> Unit) {
     val time = TimeTextDefaults.rememberTimeSource(TimeTextDefaults.timeFormat()).currentTime()
     val isAlone = stopwatch == null && timer == null
+    val isTimeUp by isTimeUp(timer)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             // Larger than it looks, because fingers are.
@@ -67,17 +72,17 @@ fun ClockLabel(stopwatch: Count?, timer: Count?, isCompact: Boolean, onClick: ()
                     contentDescription = listOfNotNull(
                         "Clock, $time",
                         stopwatch?.let { "stopwatch" },
-                        timer?.let { if (it.isDone(System.currentTimeMillis())) "time is up" else "timer" },
+                        timer?.let { if (isTimeUp) "time is up" else "timer" },
                     ).joinToString()
                 }
-                .padding(top = 3.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+                .padding(top = GAP),
+            verticalArrangement = Arrangement.spacedBy(GAP),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val stopwatchLabel = @Composable {
                 stopwatch?.let { Label(if (isCompact) null else textOf(it).value, R.drawable.ic_stopwatch, inkOf(it)) }
             }
-            val timerLabel = @Composable { timer?.let { TimerLabel(it, isCompact) } }
+            val timerLabel = @Composable { timer?.let { TimerLabel(it, isTimeUp, isCompact) } }
             if (isCompact && !isAlone) {
                 // Both places are kept, also for one alone, or the clock would not be in the middle.
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -100,12 +105,9 @@ fun ClockLabel(stopwatch: Count?, timer: Count?, isCompact: Boolean, onClick: ()
 
 /** A timer that is done flashes, until the user does something about it. */
 @Composable
-private fun TimerLabel(timer: Count, isCompact: Boolean) {
-    val shown = textOf(timer)
-    // Asked again with each new text, but as an icon it is drawn anew only when the time is up.
-    val isDone by remember(timer) { derivedStateOf { shown.value.let { timer.isDone(System.currentTimeMillis()) } } }
+private fun TimerLabel(timer: Count, isDone: Boolean, isCompact: Boolean) {
     val isLit by flashes(isDone)
-    val text = if (isCompact) null else shown.value
+    val text = if (isCompact) null else textOf(timer).value
     when {
         isLit -> Label(text, R.drawable.ic_timer, Look.Ground, ground = Look.Connecting, edge = Look.Connecting)
         isDone -> Label(text, R.drawable.ic_timer, Look.Connecting, edge = Look.Connecting)
@@ -159,6 +161,22 @@ internal fun textOf(count: Count): State<String> {
                 val now = System.currentTimeMillis()
                 value = count.text(now)
                 delay(count.untilNext(now) ?: break)
+            }
+        }
+    }
+}
+
+/** Whether the time of [timer] is up. Unlike [textOf] it does not wake the app every second. */
+@Composable
+private fun isTimeUp(timer: Count?): State<Boolean> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(timer?.isDone(System.currentTimeMillis()) == true, timer, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                value = timer?.isDone(now) == true
+                // Not all of it at once: a delay stands still while the processor of a dimmed watch sleeps, and would end too late.
+                delay(timer?.untilDone(now)?.coerceAtMost(5_000) ?: break)
             }
         }
     }

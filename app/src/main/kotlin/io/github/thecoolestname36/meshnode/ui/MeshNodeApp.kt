@@ -131,7 +131,7 @@ fun MeshNodeApp(
         val timer by clocks.timer.collectAsStateWithLifecycle()
         val clock = @Composable {
             // Only the map has nothing behind the clock that scrolls.
-            val isOnMap = screen?.destination?.route.let { it == null || it == Page.Map.route }
+            val isOnMap = route == null || route == Page.Map.route
             ClockLabel(stopwatch, timer, isCompact = !isOnMap || isMenuOpen || isClockOpen) {
                 isMenuOpen = false
                 isClockOpen = !isClockOpen
@@ -317,7 +317,7 @@ fun MeshNodeApp(
             val unread = texts.count { !it.isRead }
             if (isMenuOpen) {
                 Menu(
-                    pageOf(route), mesh.link, unread,
+                    pageOf(route), mesh.link, unread, hasIcons = stopwatch != null || timer != null,
                     onPick = { page ->
                         isMenuOpen = false
                         // Back from any page is the map, where the app starts.

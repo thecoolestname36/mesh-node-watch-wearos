@@ -45,7 +45,7 @@ fun ClockMenu(stopwatch: Count?, timer: Count?, onStopwatch: (Count?) -> Unit, o
         onTimer(Count(since = System.currentTimeMillis(), length = (minutes * 60 + seconds) * 1000))
         onClose()
     }
-    Overlay(rememberScrollState(), onClose) {
+    Overlay(rememberScrollState(), hasIcons = stopwatch != null || timer != null, onClose) {
         if (isChoosing) {
             MINUTES.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {

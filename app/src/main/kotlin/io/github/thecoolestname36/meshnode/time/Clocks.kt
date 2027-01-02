@@ -38,6 +38,9 @@ data class Count(val since: Long?, val before: Long = 0, val length: Long? = nul
         length == null -> 1000 - elapsed(now) % 1000
         else -> (length - elapsed(now) - 1) % 1000 + 1
     }
+
+    /** How long until the time of a timer is up, or null when nothing runs towards that. */
+    fun untilDone(now: Long): Long? = if (length == null || since == null || isDone(now)) null else length - elapsed(now)
 }
 
 /** The stopwatch and the timer, each null while there is none. They are kept in [file], so they are still there when the app is closed. */

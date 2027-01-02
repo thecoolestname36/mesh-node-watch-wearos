@@ -204,15 +204,13 @@ private fun Count(count: Int, modifier: Modifier = Modifier) = Text(
     style = MaterialTheme.typography.labelSmall,
 )
 
-/** The pages, over the [current] one, which stays to be seen below. [hasIcons] is whether there are any beside the clock. */
+/** The pages, over the [current] one, which stays to be seen below. */
 @Composable
-fun Menu(
-    current: Page, link: Link, unread: Int, hasIcons: Boolean, onPick: (Page) -> Unit, onClose: () -> Unit,
-) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     // The current one is in the middle, as far as there are rows enough above and below it.
     val middle = ROW / 2 + (ROW + GAP) * current.ordinal
-    val scroll = with(LocalDensity.current) { (middle - (maxHeight - above(hasIcons) - BELOW) / 2).roundToPx().coerceAtLeast(0) }
-    Overlay(rememberScrollState(scroll), hasIcons, onClose) {
+    val scroll = with(LocalDensity.current) { (middle - (maxHeight - ABOVE - BELOW) / 2).roundToPx().coerceAtLeast(0) }
+    Overlay(rememberScrollState(scroll), onClose) {
         Page.entries.forEach { page ->
             val isCurrent = page == current
             val isLink = page == Page.Connect
@@ -241,9 +239,6 @@ fun Menu(
 private val ABOVE = 26.dp
 private val BELOW = 50.dp
 
-/** The same in a menu, whose rows would touch the icons beside the clock. */
-private fun above(hasIcons: Boolean) = if (hasIcons) BELOW_ICONS else ABOVE
-
 /** How far below the clock the rows are whole again. */
 private val FADE = 14.dp
 
@@ -252,7 +247,7 @@ private val GAP = 4.dp
 
 /** Rows over the page, between the time and the X. A swipe to the right, or a tap next to them, closes it. */
 @Composable
-internal fun Overlay(scroll: ScrollState, hasIcons: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Overlay(scroll: ScrollState, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onClose)
     val close by rememberUpdatedState(onClose)
     val focus = remember { FocusRequester() }
@@ -269,8 +264,7 @@ internal fun Overlay(scroll: ScrollState, hasIcons: Boolean, onClose: () -> Unit
             .hierarchicalFocusGroup(active = true),
     ) {
         Column(
-            Modifier.padding(top = above(hasIcons)) // below the time
-                .noTapsBehind(0.dp, BELOW).fadeWhereMore(scroll).requestFocusOnHierarchyActive()
+            Modifier.padding(top = ABOVE).noTapsBehind(0.dp, BELOW).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
                 .padding(start = 30.dp, end = 30.dp, bottom = BELOW), // the last row ends above the X
             verticalArrangement = Arrangement.spacedBy(GAP),

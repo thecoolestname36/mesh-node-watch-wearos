@@ -73,7 +73,7 @@ automatically from then on, or just this one.
 | See whether your radio is connected | The same button, on every page: green with the Bluetooth sign is connected, orange with arrows is connecting, red with a crossed-out radio is not connected |
 | See why connecting takes a while | The map says what the radio is sending: "Loading radio config", then "Loading node list". "Connect" shows every step |
 | See the nodes before the radio has told them | The app shows those of the last time at once, with the age of each place, and brings them up to date once it is connected. After "Disconnect" they are hidden until you connect again |
-| Start a stopwatch or a timer | Tap the clock. Tap it again to pause, reset or remove them. On the map their times show below the clock, and on other pages and in menus an icon beside it says that they are there. They go on while the app is closed |
+| Start a stopwatch or a timer | Tap the clock. Tap it again to pause, reset or remove them. On the map their times show beside the clock, along the round edge, and on other pages and in menus a circle with an icon says that they are there. They go on while the app is closed |
 | Know when a timer is done | It flashes orange at the clock. There is no sound or vibration, and nothing outside the app |
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |

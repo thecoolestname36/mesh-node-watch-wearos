@@ -317,7 +317,7 @@ fun MeshNodeApp(
             val unread = texts.count { !it.isRead }
             if (isMenuOpen) {
                 Menu(
-                    pageOf(route), mesh.link, unread, hasIcons = stopwatch != null || timer != null,
+                    pageOf(route), mesh.link, unread,
                     onPick = { page ->
                         isMenuOpen = false
                         // Back from any page is the map, where the app starts.

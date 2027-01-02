@@ -285,11 +285,12 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - British spelling in code (`centre`, `colour`). About 140 characters a line at most.
 - Texts on the screen are short, in sentence case, and say what the user can do.
 - Distances in feet, and in miles from one mile on.
-- The clock is always in the middle at the top, also while a list scrolls (`PageScaffold`), a button like the one for the menu, with a stopwatch and a timer. On the map they show their times side by side
-  below it. Where rows scroll behind the clock, which is on every other page and in both menus, each is only an icon beside it, so that
-  they take no room there.
-  They do not change their width with each second. A timer that is done flashes there, and does nothing else: no sound, no vibration,
-  no alert while the app is closed. The maintainer chose so.
+- The clock is always in the middle at the top, also while a list scrolls (`PageScaffold`), a button like the one for the menu, with a
+  stopwatch on its left and a timer on its right. The three lie along the round edge, each in an outline of its own, drawn with the curved
+  layout of Wear OS and nothing of our own. On the map the outlines of the two hold their times. Where rows scroll behind the clock, which
+  is on every other page and in both menus, each is only a circle with its icon. With one of them alone the clock stays in the middle: the
+  maintainer found the pair centred as a whole badly balanced. The outlines do not change their width with each second. A timer that is
+  done flashes there, and does nothing else: no sound, no vibration, no alert while the app is closed. The maintainer chose so.
 - A menu opens with the current page in the middle, as far as the list allows, and fades where it goes on.
 - Colours come from `Look` only. The maintainer chose them: woods, in greens, browns and black. Nodes are green; groups, rows
   of lists, messages of others and the buttons on the map are black with a green outline; main buttons and own messages are

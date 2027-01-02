@@ -56,6 +56,19 @@ class SavedMapsTest {
     }
 
     @Test
+    fun `while maps come it says how many of them are here`() = runBlocking {
+        val told = mutableListOf<Saving>()
+        lateinit var maps: SavedMaps
+        maps = maps { picture.also { told += maps.saving.value } }
+        maps.save(summit)
+        maps.save(nextValley)
+        maps.save(nextValley)
+
+        assertEquals(listOf<Saving>(Saving.Busy(0, 3), Saving.Busy(1, 3), Saving.Busy(2, 3), Saving.Busy(0, 1)), told)
+        assertEquals(Saving.No, maps.saving.value)
+    }
+
+    @Test
     fun `without internet it says so, and it can be tried again`() = runBlocking {
         var online = false
         val maps = maps { if (online) picture else throw IOException("no network") }

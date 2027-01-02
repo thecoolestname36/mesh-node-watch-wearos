@@ -264,6 +264,8 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
   there is to see, and a finer one alone is no map of it.
 - An automatic download waits until the map has stayed in the same area for two seconds, or a drag would fetch all that it passes. One that
   failed is not tried again by itself until another area shows or the app is opened again: on a field without signal it would never end.
+- The ring of a download has one step for each sheet (`Saving.Busy`), and does not turn. An automatic one that failed leaves the offer
+  folded, because whoever chose that does not want to be asked; one that the user started leaves it open.
 
 ## Style
 

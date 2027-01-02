@@ -21,10 +21,17 @@ class SavedMaps(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val fetch: (address: String) -> ByteArray = ::download,
 ) {
-    enum class Saving { No, Busy, Failed }
+    sealed interface Saving {
+        data object No : Saving
+
+        /** [done] of [all] the sheets that the place lacked are here. */
+        data class Busy(val done: Int, val all: Int) : Saving
+
+        data object Failed : Saving
+    }
 
     private val saved = MutableStateFlow(folder.list().orEmpty().mapNotNull(TopoSheet::fromFileName).toSet())
-    private val state = MutableStateFlow(Saving.No)
+    private val state = MutableStateFlow<Saving>(Saving.No)
     private var failures = 0
 
     val sheets: StateFlow<Set<TopoSheet>> = saved.asStateFlow()
@@ -32,9 +39,12 @@ class SavedMaps(
 
     /** Fetches the map around [place] at every level at which it is not here yet, the finest first, and keeps it. */
     suspend fun save(place: WorldPoint) {
-        if (!state.compareAndSet(Saving.No, Saving.Busy) && !state.compareAndSet(Saving.Failed, Saving.Busy)) return
+        val levels = TopoSheet.LEVELS.filter { level -> saved.value.none { it.level == level && place in it.placement } }
+        val before = state.value
+        if (levels.isEmpty() || before is Saving.Busy || !state.compareAndSet(before, Saving.Busy(0, levels.size))) return
         try {
-            TopoSheet.LEVELS.filter { level -> saved.value.none { it.level == level && place in it.placement } }.forEach { level ->
+            levels.forEachIndexed { done, level ->
+                state.value = Saving.Busy(done, levels.size)
                 val sheet = TopoSheet.around(place, level)
                 withContext(io) { keep(sheet, fetch(sheet.address)) }
                 saved.update { it + sheet }

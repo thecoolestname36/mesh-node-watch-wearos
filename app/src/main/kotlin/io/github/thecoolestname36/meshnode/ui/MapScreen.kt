@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -181,7 +182,8 @@ fun MapScreen(
         LaunchedEffect(wanted, tried) {
             if (wanted == null || wanted == tried) return@LaunchedEffect
             delay(2.seconds) // until the map lies still, or a drag would fetch all that it passes
-            saved.saving.first { it != Saving.Busy }
+            saved.saving.first { it !is Saving.Busy }
+            turnedDown = wanted // whoever chose this does not want to be asked when it fails
             download()
         }
     }
@@ -202,7 +204,6 @@ fun MapScreen(
                 )
             }
             val line = when {
-                saving == Saving.Busy -> "Downloading map"
                 saving == Saving.Failed -> "Download failed"
                 state is MapState.Unreadable -> "Can't read the map"
                 // That can take a while with a busy mesh. Before it there may be no radio near, and a line for that would stay.
@@ -221,12 +222,16 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelSmall, // or the longest would not fit below the round edge of a small watch
                 )
             }
-            if (wanted != null && saving != Saving.Busy && (automaticMaps != true || wanted == tried)) {
+            val atFoot = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
+            val busy = saving as? Saving.Busy
+            if (busy != null) {
+                Downloading(busy, atFoot)
+            } else if (wanted != null && (automaticMaps != true || wanted == tried)) {
                 MapOffer(
                     isFolded = turnedDown != null && !hasLeft,
                     onFold = { turnedDown = if (it) wanted else null },
                     onDownload = { downloadOrAsk() },
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp),
+                    atFoot,
                 )
             }
         }
@@ -234,7 +239,7 @@ fun MapScreen(
 
     // Once each time the app is opened, when it knows where it is.
     AlertDialog(
-        visible = own != null && state != MapState.Loading && !isOwnOnMap && !asked && isFollowing && saving != Saving.Busy &&
+        visible = own != null && state != MapState.Loading && !isOwnOnMap && !asked && isFollowing && saving !is Saving.Busy &&
             automaticMaps != true,
         onDismissRequest = { asked = true },
         title = { Text("Download a map of this area?") },
@@ -276,7 +281,7 @@ private fun Answer(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign
 /** Offers to download a map of what is on the screen. The X folds it up into one button, where the X was, which unfolds it again. */
 @Composable
 private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: () -> Unit, modifier: Modifier) {
-    Box(if (isFolded) modifier.offset(x = 59.dp) else modifier, contentAlignment = Alignment.Center) {
+    Box(if (isFolded) modifier.offset(x = FOLDED) else modifier, contentAlignment = Alignment.Center) {
         // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
         Box(
             (if (isFolded) Modifier.size(32.dp) else Modifier.matchParentSize().padding(vertical = 4.dp))
@@ -302,6 +307,29 @@ private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onC
     ) {
         Icon(painterResource(icon), says, Modifier.size(24.dp).background(colour, CircleShape).padding(3.dp), Look.Black)
     }
+
+/**
+ * In the place of the folded offer while maps come: a ring that fills with each of them. The one that is on its way counts half, so
+ * that there is always something in it. It does not turn, which would draw the screen again all the time.
+ */
+@Composable
+private fun Downloading(maps: Saving.Busy, modifier: Modifier) {
+    val rest = MaterialTheme.colorScheme.primaryContainer
+    Box(modifier.offset(x = FOLDED).size(46.dp, 40.dp).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(32.dp)) {
+            drawCircle(Look.Black)
+            val line = Stroke(3.5.dp.toPx())
+            inset(line.width / 2) {
+                drawCircle(rest, style = line)
+                drawArc(Look.Node, startAngle = -90f, sweepAngle = 360 * (maps.done + 0.5f) / maps.all, useCenter = false, style = line)
+            }
+        }
+        Icon(painterResource(R.drawable.ic_download), "Downloading map", Modifier.size(18.dp), Look.Node)
+    }
+}
+
+/** How far right of the middle the X of the offer is, and what takes its place. */
+private val FOLDED = 59.dp
 
 /** Keeps which map was turned down while another page shows. */
 private val SheetSaver = Saver<TopoSheet?, String>(save = { it?.fileName }, restore = TopoSheet::fromFileName)

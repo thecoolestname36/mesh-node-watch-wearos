@@ -253,22 +253,23 @@ fun MapScreen(
 @Composable
 private fun Answer(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 
-/** Offers to download a map of what is on the screen. The X folds it up into one button, which unfolds it again. */
+/** Offers to download a map of what is on the screen. The X folds it up into one button, in its place, which unfolds it again. */
 @Composable
 private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: () -> Unit, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
         Box(
-            (if (isFolded) Modifier.size(34.dp) else Modifier.matchParentSize().padding(vertical = 4.dp))
+            (if (isFolded) Modifier.size(34.dp) else Modifier.matchParentSize().padding(horizontal = 3.dp, vertical = 4.dp))
                 .background(Look.Black, CircleShape).border(Look.Outline, CircleShape),
         )
         if (isFolded) {
             OfferButton(R.drawable.ic_download, "Show download", Look.Node) { onFold(false) }
         } else {
-            Row(Modifier.pointerInput(Unit) { detectTapGestures { } }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, verticalAlignment = Alignment.CenterVertically) {
                 OfferButton(R.drawable.ic_download, "Download map", Look.Node, onDownload)
                 Text(
-                    "Download\nmap",
+                    "Download map",
+                    Modifier.weight(1f), // as wide as the watch, and on two lines only where it does not fit on one
                     color = Look.Text,
                     textAlign = TextAlign.Center,
                     lineHeight = 15.sp, // or large text would touch the edge

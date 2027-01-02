@@ -153,14 +153,11 @@ fun MapScreen(
     val saving by saved.saving.collectAsStateWithLifecycle()
     val field = (state as? MapState.Ready)?.map
     val own = mesh.ownFix?.place?.toWorld() // also before the radio is connected
-    val isOwnOnMap = own != null &&
-        (field != null && own in field.placement || sheets.any { it.level == TopoSheet.FINEST && own in it.placement })
 
     val view = rememberSaveable(saver = MapView.Saver) { MapView() }
     view.home = own ?: field?.placement?.middle
     // The view changes with every step of a drag, but these seldom do, and only then is something built anew.
     val hasPlace by remember { derivedStateOf { view.centre != null } }
-    val isFollowing by remember { derivedStateOf { view.chosen == null } }
     var turnedDown by rememberSaveable(stateSaver = SheetSaver) { mutableStateOf(null) }
     /** The map that would show more here than those on the watch. */
     val wanted by remember(field, sheets) {
@@ -192,7 +189,6 @@ fun MapScreen(
     // Forgotten as soon as the map shows something else, so that the offer is unfolded again after coming back.
     val hasLeft by remember { derivedStateOf { turnedDown?.let { view.viewport?.isStillAt(it) } == false } }
     LaunchedEffect(hasLeft) { if (hasLeft) turnedDown = null }
-    var asked by rememberSaveable { mutableStateOf(false) }
 
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
@@ -237,21 +233,6 @@ fun MapScreen(
         }
     }
 
-    // Once each time the app is opened, when it knows where it is.
-    AlertDialog(
-        visible = own != null && state != MapState.Loading && !isOwnOnMap && !asked && isFollowing && saving !is Saving.Busy &&
-            automaticMaps != true,
-        onDismissRequest = { asked = true },
-        title = { Text("Download a map of this area?") },
-        text = { Text("Up to 5 MB. It then works offline.", textAlign = TextAlign.Center) },
-        confirmButton = {
-            Confirm(onClick = {
-                asked = true
-                downloadOrAsk()
-            })
-        },
-    )
-
     // Once, at the first download. After that it is in the settings.
     val choose = { byItself: Boolean ->
         if (isChoosing) { // not again while the dialog goes away
@@ -284,7 +265,7 @@ private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: (
     Box(if (isFolded) modifier.offset(x = FOLDED) else modifier, contentAlignment = Alignment.Center) {
         // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
         Box(
-            (if (isFolded) Modifier.size(32.dp) else Modifier.matchParentSize().padding(vertical = 4.dp))
+            (if (isFolded) Modifier.size(34.dp) else Modifier.matchParentSize().padding(vertical = 4.dp))
                 .background(Look.Black, CircleShape).border(Look.Outline, CircleShape),
         )
         if (isFolded) {
@@ -292,7 +273,14 @@ private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: (
         } else {
             Row(Modifier.pointerInput(Unit) { detectTapGestures { } }, verticalAlignment = Alignment.CenterVertically) {
                 OfferButton(R.drawable.ic_download, "Download map", Look.Node, onDownload)
-                Text("Download", color = Look.Text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Text(
+                    "Download\nmap",
+                    color = Look.Text,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 15.sp, // or large text would touch the edge
+                    maxLines = 2,
+                    style = MaterialTheme.typography.labelMedium,
+                )
                 OfferButton(R.drawable.ic_close, "Not now", Look.Dismiss) { onFold(true) }
             }
         }
@@ -302,10 +290,10 @@ private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: (
 @Composable
 private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onClick: () -> Unit) =
     Box(
-        Modifier.size(46.dp, 40.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+        Modifier.size(46.dp, 50.dp).clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), says, Modifier.size(24.dp).background(colour, CircleShape).padding(3.dp), Look.Black)
+        Icon(painterResource(icon), says, Modifier.size(28.dp).background(colour, CircleShape).padding(4.dp), Look.Black)
     }
 
 /**
@@ -315,8 +303,8 @@ private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onC
 @Composable
 private fun Downloading(maps: Saving.Busy, modifier: Modifier) {
     val rest = MaterialTheme.colorScheme.primaryContainer
-    Box(modifier.offset(x = FOLDED).size(46.dp, 40.dp).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(32.dp)) {
+    Box(modifier.offset(x = FOLDED).size(46.dp, 50.dp).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(34.dp)) {
             drawCircle(Look.Black)
             val line = Stroke(3.5.dp.toPx())
             inset(line.width / 2) {

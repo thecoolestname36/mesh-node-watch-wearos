@@ -56,10 +56,11 @@ If you know the official Meshtastic app, you know your way around: the pages hav
 2. **Open Mesh Node** and allow it to use Bluetooth.
 3. **Pick your radio** and type the PIN that its screen shows. A radio without a screen has a fixed PIN, 123456 unless you changed
    it. You do this only once.
-4. **Download a map** when the app offers it. That needs internet: Wi-Fi, or your phone nearby.
+4. **Download a map** with the green button that shows at the foot of the map where there is none yet. That needs internet: Wi-Fi, or
+   your phone nearby.
 
 **Before you go somewhere without signal**, download its map at home: zoom out, drag to
-the place, zoom in and tap the green button next to "Download". The first time, the app asks whether it should download maps
+the place, zoom in and tap the green button next to "Download map". The first time, the app asks whether it should download maps
 automatically from then on, or just this one.
 
 **Set your radio's GPS update interval to 10 seconds or less** if you want your own dot to follow you. The default is two minutes.
@@ -78,7 +79,7 @@ automatically from then on, or just this one.
 | Look around | Drag the map |
 | Let maps download by themselves, or stop that | "Settings", "Download maps automatically". The map of a new area then comes once you stop moving the map for two seconds |
 | See whether a map is downloading | A green ring around the download symbol, at the lower right, fills up. It goes when the map is there |
-| Get the offer to download a map out of the way | The red X next to "Download" folds it up into one green button, and a tap on that unfolds it. It also unfolds in another area or at another level of detail |
+| Get the offer to download a map out of the way | The red X next to "Download map" folds it up into one green button, and a tap on that unfolds it. It also unfolds in another area or at another level of detail |
 | Go back to yourself | Tap an empty spot on the map |
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
 | Read about a node | Tap its dot, or pick it under "Nodes" |
@@ -147,7 +148,7 @@ Tap one of the last three to send it again. The app never does that by itself.
 | Your own dot is missing, and the map says "No GPS position" | The radio has no GPS signal yet, or no GPS. Without a signal the map shows where the radio was last, with the age of that place, as soon as the app has seen it once. |
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
 | Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Settings", "Positions from". Or their channel is switched off there. |
-| The map is blurred | You are looking at a rougher map from close up. Tap the green download button, and once more next to "Download" if it was folded up. |
+| The map is blurred | You are looking at a rougher map from close up. Tap the green download button, and once more next to "Download map" if it was folded up. |
 | "Download failed" | The watch has no internet at the moment. An automatic download is not repeated: tap the green button, look at another area, or open the app again. |
 
 ## Privacy

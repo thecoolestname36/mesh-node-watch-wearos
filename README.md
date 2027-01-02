@@ -56,7 +56,7 @@ If you know the official Meshtastic app, you know your way around: the pages hav
 2. **Open Mesh Node** and allow it to use Bluetooth.
 3. **Pick your radio** and type the PIN that its screen shows. A radio without a screen has a fixed PIN, 123456 unless you changed
    it. You do this only once.
-4. **Download a map** with the green button that shows at the foot of the map where there is none yet. That needs internet: Wi-Fi, or
+4. **Download a map** with the green button that shows in the middle of the map where there is none yet. That needs internet: Wi-Fi, or
    your phone nearby.
 
 **Before you go somewhere without signal**, download its map at home: zoom out, drag to
@@ -78,8 +78,8 @@ automatically from then on, or just this one.
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
 | Let maps download by themselves, or stop that | "Settings", "Download maps automatically". The map of a new area then comes once you stop moving the map for two seconds |
-| See whether a map is downloading | A green ring around the download symbol, at the lower right, fills up. It goes when the map is there |
-| Get the offer to download a map out of the way | The red X next to "Download map" folds it up into one green button, and a tap on that unfolds it. It also unfolds in another area or at another level of detail |
+| See whether a map is downloading | A green ring around the download symbol, at the right edge, fills up. It goes when the map is there |
+| Get the offer to download a map out of the way | The red X next to "Download map" folds it up into one green button, wherever you look. A tap on it unfolds the offer again, and so does opening the app anew |
 | Go back to yourself | Tap an empty spot on the map |
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |
 | Read about a node | Tap its dot, or pick it under "Nodes" |

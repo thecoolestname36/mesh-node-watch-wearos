@@ -121,17 +121,6 @@ class TopoSheetTest {
     }
 
     @Test
-    fun `the offer of a map stays folded until the map shows another area or another level of detail`() {
-        val turnedDown = view(400.0).bestSheet()
-
-        assertTrue(view(400.0).isStillAt(turnedDown))
-        assertTrue(view(600.0, LatLng(41.3146, -74.0098)).isStillAt(turnedDown), "a few steps away, a little further out")
-        assertFalse(view(400.0, LatLng(41.3126, -74.0668)).isStillAt(turnedDown), "3 miles away")
-        assertFalse(view(12_000.0).isStillAt(turnedDown), "zoomed out")
-        assertFalse(view(400.0).isStillAt(view(12_000.0).bestSheet()), "zoomed in")
-    }
-
-    @Test
     fun `the sheet that is asked for holds the place, in the numbers of web maps`() {
         // Fixed numbers, not our own formulas: the summit in EPSG:3857, and the width of that world in metres.
         val east = -8_238_399.3

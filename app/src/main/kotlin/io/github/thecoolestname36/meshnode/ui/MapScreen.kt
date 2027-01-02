@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
@@ -99,7 +97,6 @@ import io.github.thecoolestname36.meshnode.map.WorldPoint
 import io.github.thecoolestname36.meshnode.map.bestSheet
 import io.github.thecoolestname36.meshnode.map.follow
 import io.github.thecoolestname36.meshnode.map.groupsOf
-import io.github.thecoolestname36.meshnode.map.isStillAt
 import io.github.thecoolestname36.meshnode.map.lacksMap
 import io.github.thecoolestname36.meshnode.map.readPicture
 import io.github.thecoolestname36.meshnode.map.sheetsToDraw
@@ -158,7 +155,7 @@ fun MapScreen(
     view.home = own ?: field?.placement?.middle
     // The view changes with every step of a drag, but these seldom do, and only then is something built anew.
     val hasPlace by remember { derivedStateOf { view.centre != null } }
-    var turnedDown by rememberSaveable(stateSaver = SheetSaver) { mutableStateOf(null) }
+    var isFolded by rememberSaveable { mutableStateOf(false) } // wherever the map goes, until the user unfolds it or opens the app anew
     /** The map that would show more here than those on the watch. */
     val wanted by remember(field, sheets) {
         derivedStateOf {
@@ -180,15 +177,12 @@ fun MapScreen(
             if (wanted == null || wanted == tried) return@LaunchedEffect
             delay(2.seconds) // until the map lies still, or a drag would fetch all that it passes
             saved.saving.first { it !is Saving.Busy }
-            turnedDown = wanted // whoever chose this does not want to be asked when it fails
+            isFolded = true // whoever chose this does not want to be asked when it fails
             download()
         }
     }
     var isChoosing by rememberSaveable { mutableStateOf(false) }
     val downloadOrAsk = { if (automaticMaps == null) isChoosing = true else download() }
-    // Forgotten as soon as the map shows something else, so that the offer is unfolded again after coming back.
-    val hasLeft by remember { derivedStateOf { turnedDown?.let { view.viewport?.isStillAt(it) } == false } }
-    LaunchedEffect(hasLeft) { if (hasLeft) turnedDown = null }
 
     ScreenScaffold {
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
@@ -211,23 +205,23 @@ fun MapScreen(
             if (line != null) {
                 Text(
                     line,
-                    Modifier.align(Alignment.TopCenter).padding(top = 26.dp + LocalBelowClock.current) // below the clock
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 45.dp) // above the menu button
                         .background(Look.Ground, CircleShape)
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                     color = Look.Warning,
-                    style = MaterialTheme.typography.labelSmall, // or the longest would not fit below the round edge of a small watch
+                    style = MaterialTheme.typography.labelSmall, // or the longest would not fit above the round edge of a small watch
                 )
             }
-            val atFoot = Modifier.align(Alignment.BottomCenter).padding(bottom = 42.dp)
+            val atSide = Modifier.align(Alignment.CenterEnd)
             val busy = saving as? Saving.Busy
             if (busy != null) {
-                Downloading(busy, atFoot)
+                Downloading(busy, atSide)
             } else if (wanted != null && (automaticMaps != true || wanted == tried)) {
                 MapOffer(
-                    isFolded = turnedDown != null && !hasLeft,
-                    onFold = { turnedDown = if (it) wanted else null },
+                    isFolded,
+                    onFold = { isFolded = it },
                     onDownload = { downloadOrAsk() },
-                    atFoot,
+                    if (isFolded) atSide else Modifier.align(Alignment.Center),
                 )
             }
         }
@@ -259,10 +253,10 @@ fun MapScreen(
 @Composable
 private fun Answer(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 
-/** Offers to download a map of what is on the screen. The X folds it up into one button, where the X was, which unfolds it again. */
+/** Offers to download a map of what is on the screen. The X folds it up into one button, which unfolds it again. */
 @Composable
 private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: () -> Unit, modifier: Modifier) {
-    Box(if (isFolded) modifier.offset(x = FOLDED) else modifier, contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
         Box(
             (if (isFolded) Modifier.size(34.dp) else Modifier.matchParentSize().padding(vertical = 4.dp))
@@ -303,7 +297,7 @@ private fun OfferButton(@DrawableRes icon: Int, says: String, colour: Color, onC
 @Composable
 private fun Downloading(maps: Saving.Busy, modifier: Modifier) {
     val rest = MaterialTheme.colorScheme.primaryContainer
-    Box(modifier.offset(x = FOLDED).size(46.dp, 50.dp).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(46.dp, 50.dp).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(34.dp)) {
             drawCircle(Look.Black)
             val line = Stroke(3.5.dp.toPx())
@@ -315,12 +309,6 @@ private fun Downloading(maps: Saving.Busy, modifier: Modifier) {
         Icon(painterResource(R.drawable.ic_download), "Downloading map", Modifier.size(18.dp), Look.Node)
     }
 }
-
-/** How far right of the middle the X of the offer is, and what takes its place. */
-private val FOLDED = 59.dp
-
-/** Keeps which map was turned down while another page shows. */
-private val SheetSaver = Saver<TopoSheet?, String>(save = { it?.fileName }, restore = TopoSheet::fromFileName)
 
 /** Dots that would cover each other on the map. */
 private data class Group(val dots: List<Dot>) {

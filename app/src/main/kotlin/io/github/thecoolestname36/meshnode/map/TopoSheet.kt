@@ -97,9 +97,6 @@ fun Viewport.bestSheet() = TopoSheet.around(centre, bestLevel())
 fun Viewport.lacksMap(saved: Collection<TopoSheet>): Boolean =
     bestLevel().let { best -> saved.none { it.level == best && centre in it.placement } }
 
-/** Whether the view still is where [sheet] shows it best: in the same area, and not zoomed to another level. */
-fun Viewport.isStillAt(sheet: TopoSheet) = centre in sheet.placement && bestLevel() == sheet.level
-
 /** Brings what this holds in line with [wanted]: reads what is missing, and only then lets go of what is no longer needed. */
 suspend fun <T : Any> MutableMap<TopoSheet, T>.follow(wanted: List<TopoSheet>, letGo: (T) -> Unit = {}, read: suspend (TopoSheet) -> T?) {
     (wanted - keys).forEach { sheet -> read(sheet)?.let { this[sheet] = it } }

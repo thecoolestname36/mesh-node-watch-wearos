@@ -66,6 +66,13 @@ fun maxAgeText(maxAge: MaxAge): String = when (maxAge) {
     MaxAge.Any -> "Any time"
 }
 
+/** How much was downloaded. @param bytes null while that is not known */
+fun mapsText(count: Int, bytes: Long?): String {
+    if (count == 0) return "None"
+    val files = if (count == 1) "1 file" else "$count files"
+    return if (bytes == null) files else "$files, ${(bytes / 1e6).roundToInt().coerceAtLeast(1)} MB"
+}
+
 /** Which way a node moves, and how fast. */
 fun courseText(course: Course): String =
     "${compassText(course.degrees)}, ${(course.kilometresPerHour * 1000.0 / METRES_PER_MILE).roundToInt()} mph"

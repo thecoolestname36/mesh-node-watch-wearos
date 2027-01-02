@@ -121,7 +121,8 @@ open class MainActivity : ComponentActivity() {
         val clocks = Clocks(getSharedPreferences("clocks", MODE_PRIVATE))
         val maps = SavedMaps(File(filesDir, "maps"))
         val saveMap = { place: WorldPoint -> lifecycleScope.launch { maps.save(place) }; Unit }
-        setContent { MeshNodeApp(map, maps, saveMap, current, { isWriting.value = it }, settings, clocks, bluetooth, choose, remove) }
+        val deleteMaps = { lifecycleScope.launch { maps.deleteAll() }; Unit }
+        setContent { MeshNodeApp(map, maps, saveMap, deleteMaps, current, { isWriting.value = it }, settings, clocks, bluetooth, choose, remove) }
     }
 
     /** Each radio has its own messages, as in the official app: another one does not know who or what the chats of this one are. */

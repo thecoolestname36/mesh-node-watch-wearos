@@ -76,6 +76,7 @@ fun MeshNodeApp(
     fieldMap: StateFlow<MapState>,
     savedMaps: SavedMaps,
     onSaveMap: (WorldPoint) -> Unit,
+    onDeleteMaps: () -> Unit,
     current: StateFlow<Talk>,
     onWriting: (Boolean) -> Unit,
     settings: Settings,
@@ -260,6 +261,8 @@ fun MeshNodeApp(
                         showChat(Chat.With(it.arguments!!.getInt("node")))
                     }
                     composable(Page.Settings.route) {
+                        val saved by savedMaps.sheets.collectAsStateWithLifecycle()
+                        val size by produceState<Long?>(null, saved) { value = savedMaps.size() }
                         SettingsScreen(
                             mesh, hidden, maxAge, showsWaypoints,
                             onOpenAge = { screens.navigate("age") },
@@ -270,6 +273,7 @@ fun MeshNodeApp(
                                 settings.downloadMaps(it)
                                 savedMaps.forgetFailures() // whoever switches it on wants to see it work
                             },
+                            maps = saved.size, size, onDeleteMaps,
                         )
                     }
                     composable("age") {

@@ -181,4 +181,19 @@ class SavedMapsTest {
         assertEquals(setOf(sheets[0], sheets[2], sheets[3]), maps.sheets.value)
         assertEquals(maps.sheets.value, maps().sheets.value, "the file is gone too")
     }
+
+    @Test
+    fun `deleting all maps leaves none on the watch, and they can be downloaded again`() = runBlocking {
+        val maps = maps()
+        maps.save(summit)
+        assertEquals(3L * picture.size, maps.size())
+
+        maps.deleteAll()
+        assertEquals(emptySet(), maps.sheets.value)
+        assertEquals(0, maps.size())
+        assertEquals(emptyList(), File(folder, "maps").list()!!.toList())
+
+        maps.save(summit)
+        assertEquals(3, maps.sheets.value.size)
+    }
 }

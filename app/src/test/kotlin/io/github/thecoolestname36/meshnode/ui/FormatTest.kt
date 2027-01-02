@@ -49,4 +49,12 @@ class FormatTest {
         assertEquals("Relayed, not confirmed by recipient", deliveryText(Delivery.Heard, isDirect = true))
         assertEquals("Delivered to recipient", deliveryText(Delivery.Delivered, isDirect = true))
     }
+
+    @Test
+    fun `it says how many maps were downloaded and how much room they take`() {
+        assertEquals("None", mapsText(0, 0))
+        assertEquals("1 file, 1 MB", mapsText(1, 100_000))
+        assertEquals("12 files, 14 MB", mapsText(12, 14_400_000))
+        assertEquals("12 files", mapsText(12, null))
+    }
 }

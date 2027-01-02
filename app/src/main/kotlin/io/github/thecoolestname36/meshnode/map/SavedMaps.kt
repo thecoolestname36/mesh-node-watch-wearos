@@ -89,6 +89,16 @@ class SavedMaps(
         File(folder, sheet.fileName).run { readBytes().also { setLastModified(System.currentTimeMillis()) } }
     }
 
+    /** In bytes, all sheets together. */
+    suspend fun size(): Long = withContext(io) { saved.value.sumOf { File(folder, it.fileName).length() } }
+
+    /** One that is on its way at this moment still comes. */
+    suspend fun deleteAll() {
+        val all = saved.value
+        withContext(io) { all.forEach { File(folder, it.fileName).delete() } }
+        saved.update { it - all }
+    }
+
     private suspend fun tell(end: Saving) {
         state.value = end
         val turn = ++told

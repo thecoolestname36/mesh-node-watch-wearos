@@ -4,12 +4,17 @@ package io.github.thecoolestname36.meshnode.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
@@ -33,8 +38,14 @@ fun SettingsScreen(
     onShowWaypoints: (Boolean) -> Unit,
     automaticMaps: Boolean,
     onAutomaticMaps: (Boolean) -> Unit,
+    /** How many were downloaded. */
+    maps: Int,
+    /** Of all of them, in bytes. Null until the watch has looked. */
+    mapSize: Long?,
+    onDeleteMaps: () -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
+    var isAsking by rememberSaveable { mutableStateOf(false) }
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
@@ -76,6 +87,16 @@ fun SettingsScreen(
                 )
             }
             item {
+                FilledTonalButton(
+                    border = Look.Outline,
+                    onClick = { isAsking = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = maps > 0,
+                    secondaryLabel = { Text(mapsText(maps, mapSize)) },
+                    label = { Text("Delete downloaded maps") },
+                )
+            }
+            item {
                 Text(
                     "Mesh Node, ${BuildConfig.VERSION_NAME}",
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -86,6 +107,22 @@ fun SettingsScreen(
             }
         }
     }
+    AlertDialog(
+        transformationSpec = NoShrinking,
+        visible = isAsking,
+        onDismissRequest = { isAsking = false },
+        title = { Text("Delete all maps?") },
+        text = {
+            val again = if (automaticMaps) "The area on the map will download again." else "You can download them again."
+            Text(again, textAlign = TextAlign.Center)
+        },
+        confirmButton = {
+            Confirm {
+                isAsking = false
+                onDeleteMaps()
+            }
+        },
+    )
 }
 
 /** How old a position may be to show on the map. */

@@ -33,7 +33,18 @@ data class TopoSheet(val level: Int, val west: Int, val south: Int) {
     val address: String
         get() {
             val box = listOf(west, south, west + PIXELS, south + PIXELS).joinToString(",") { String.format(Locale.US, "%.4f", it * pixel) }
-            return "$SERVER?bbox=$box&bboxSR=3857&imageSR=3857&size=$PIXELS,$PIXELS&format=jpg&f=image"
+            return "$SERVER/export?bbox=$box&bboxSR=3857&imageSR=3857&size=$PIXELS,$PIXELS&format=jpg&f=image"
+        }
+
+    /** Asks which tiles the server has for this area: level, first row, first column, how many columns, how many rows. */
+    val coverage: String
+        get() {
+            val half = (1 shl level) / 2
+            val numbers = 0..<2 * half // a sheet can reach beyond the edge of the world
+            fun tile(pixel: Int) = pixel.floorDiv(TILE)
+            val (left, right) = listOf(west, west + PIXELS - 1).map { (half + tile(it)).coerceIn(numbers) }
+            val (top, bottom) = listOf(south + PIXELS - 1, south).map { (half - 1 - tile(it)).coerceIn(numbers) } // rows count from the north
+            return "$SERVER/tilemap/$level/$top/$left/${right - left + 1}/${bottom - top + 1}"
         }
 
     companion object {
@@ -61,8 +72,9 @@ data class TopoSheet(val level: Int, val west: Int, val south: Int) {
         }
 
         private const val STEP = PIXELS / 4
+        private const val TILE = 256
         private val NAME = Regex("""(\d{1,2}) (-?\d{1,9}) (-?\d{1,9})\.jpg""")
-        private const val SERVER = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/export"
+        private const val SERVER = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer"
     }
 }
 

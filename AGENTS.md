@@ -146,6 +146,8 @@ Tests have names that say what must be true. These guard the rules above, so do 
   `a waypoint too soon after another does not go to the radio, which would drop it without a word`,
   `a refusal that comes late, behind a long list of nodes, brings the waypoint back`,
   `a deletion that the radio took counts, also when the app is closed right after it`
+- `SavedMapsTest`: `what failed is remembered for every place, until it comes or the app is opened again`,
+  `where the server has no map nothing is fetched or kept, and it says so`
 - `SettingsTest`: `a radio that the user disconnected stays so after a new start, until the user connects`,
   `each radio keeps its own channels, and what is about the map is for all`
 - `MenuTest`: `the pages are those of the official app, in its order`, `the steps of connecting have the words of the official app`
@@ -262,8 +264,15 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - The tiles of openstreetmap.org may not be stored for offline use.
 - The button to download shows only where a sheet is missing that would be drawn (`lacksMap`): from far away the roughest one is all
   there is to see, and a finer one alone is no map of it.
-- An automatic download waits until the map has stayed in the same area for two seconds, or a drag would fetch all that it passes. One that
-  failed is not tried again by itself until another area shows or the app is opened again: on a field without signal it would never end.
+- An automatic download waits until the map has stayed in the same area for two seconds, or a drag would fetch all that it passes. What
+  failed is not tried again by itself until the app is opened again or the user switches automatic downloads on: on a field without signal
+  it would never end. `SavedMaps.failed` remembers all of it, and not the screen, which is gone with every visit to another page.
+- Where the server has no map it answers with a good picture of a blurred colour. So it is first asked which tiles it has
+  (`TopoSheet.coverage`): status 422 says none. That is not only so abroad: across the border there are rough maps, but no fine ones.
+  Do not take a box around the country instead, which would hold Toronto.
+- All sheets together take 500 MB at most. Those that were not looked at for the longest time go first: the date of a file is when it was read.
+- The gestures of the map are on the box around everything that lies over it. A button there would else take the touch, and a swipe on
+  it would close the app.
 - The ring of a download has one step for each sheet (`Saving.Busy`), and does not turn. An automatic one that failed leaves the offer
   folded, because whoever chose that does not want to be asked; one that the user started leaves it open.
 

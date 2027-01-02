@@ -134,7 +134,8 @@ Tap one of the last three to send it again. The app never does that by itself.
 - **A node without a name** shows the last four characters of its number, like "9e68". Your radio learns names from the mesh
   bit by bit. "Request user info" on the page of a node asks it for its name and key and tells it yours. Not every node answers, and
   asking again soon makes an answer less likely.
-- **Topographic maps cover the United States only.**
+- **Topographic maps cover the United States only**, and a little beyond its borders. Elsewhere the app says "No map to download".
+- **Downloaded maps take up to 500 MB.** When there are more, those that you have not looked at for the longest time are deleted.
 - The watch keeps the last 200 messages of each radio.
 
 ## When something does not work
@@ -149,7 +150,8 @@ Tap one of the last three to send it again. The app never does that by itself.
 | Your own dot stays behind | Shorten the radio's GPS update interval, see above. |
 | Somebody is missing from the map | Their last position may be older than the map shows, or not say how old it is: choose "Any time" under "Settings", "Positions from". Or their channel is switched off there. |
 | The map is blurred | You are looking at a rougher map from close up. Tap the green download button, and once more next to "Download map" if it was folded up. |
-| "Download failed" | The watch has no internet at the moment. An automatic download is not repeated: tap the green button, look at another area, or open the app again. |
+| "No map to download" | The map server has nothing there: you are outside the United States. |
+| "Download failed" | The watch has no internet at the moment. An automatic download is not repeated for the same area: tap the green button, or open the app again. |
 
 ## Privacy
 

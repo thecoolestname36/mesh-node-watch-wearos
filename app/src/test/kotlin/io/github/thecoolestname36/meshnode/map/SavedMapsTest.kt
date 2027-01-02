@@ -24,7 +24,8 @@ class SavedMapsTest {
     private val summit = LatLng(41.3126, -74.0068).toWorld()
     private val nextValley = LatLng(41.3126, -73.9268).toWorld() // about 4 miles away
 
-    private fun maps(fetch: (String) -> ByteArray = { picture }) = SavedMaps(File(folder, "maps"), fetch = { asked += it; fetch(it) })
+    private fun maps(hasMap: (String) -> Boolean = { true }, room: Long = 1_000, fetch: (String) -> ByteArray = { picture }) =
+        SavedMaps(File(folder, "maps"), hasMap = hasMap, room = room, fetch = { asked += it; fetch(it) })
 
     @AfterTest
     fun removeFolder() {
@@ -109,5 +110,75 @@ class SavedMapsTest {
         }
 
         assertEquals(emptySet(), maps().sheets.value)
+    }
+
+    @Test
+    fun `what failed is remembered for every place, until it comes or the app is opened again`() = runBlocking {
+        var online = false
+        val maps = maps { if (online) picture else throw IOException("no network") }
+        suspend fun fail(place: WorldPoint) {
+            val save = launch { maps.save(place) }
+            maps.failed.first { TopoSheet.around(place, TopoSheet.FINEST) in it }
+            save.cancelAndJoin()
+        }
+        val (here, there) = listOf(summit, nextValley).map { place -> TopoSheet.LEVELS.map { TopoSheet.around(place, it) }.toSet() }
+        withTimeout(5_000) {
+            fail(summit)
+            assertEquals(here, maps.failed.value, "the rougher ones too, which were not even asked for")
+            fail(nextValley)
+            assertEquals(here + there, maps.failed.value)
+
+            online = true
+            maps.save(summit)
+            assertEquals(there - here, maps.failed.value)
+            maps.forgetFailures()
+            assertEquals(emptySet(), maps.failed.value)
+        }
+    }
+
+    @Test
+    fun `where the server has no map nothing is fetched or kept, and it says so`() = runBlocking {
+        val questions = mutableListOf<String>()
+        val maps = maps(hasMap = { questions += it; false })
+        withTimeout(5_000) {
+            val save = launch { maps.save(summit) }
+            maps.saving.first { it == Saving.Nowhere }
+            save.cancelAndJoin()
+            maps.save(summit)
+        }
+        val sheets = TopoSheet.LEVELS.map { TopoSheet.around(summit, it) }
+
+        assertEquals(sheets.map { it.coverage }, questions, "each is asked about once")
+        assertEquals(sheets.toSet(), maps.withoutMap.value)
+        assertEquals(emptyList(), asked)
+        assertEquals(emptySet(), maps.sheets.value + maps.failed.value + maps().sheets.value)
+    }
+
+    @Test
+    fun `where only the finest map is missing the rougher ones come`() = runBlocking {
+        val (fine, rough, roughest) = TopoSheet.LEVELS.map { TopoSheet.around(summit, it) }
+        val maps = maps(hasMap = { it != fine.coverage })
+        maps.save(summit)
+
+        assertEquals(setOf(rough, roughest), maps.sheets.value)
+        assertEquals(setOf(fine), maps.withoutMap.value)
+        assertEquals(Saving.No, maps.saving.value)
+    }
+
+    @Test
+    fun `when there are too many maps, those that were not looked at for the longest time go`() = runBlocking {
+        val places = (0..3).map { WorldPoint(summit.east + it * 10_000, summit.north) }
+        val sheets = places.map { TopoSheet.around(it, TopoSheet.FINEST) }
+        val hasOnlyFine = { address: String -> "/tilemap/${TopoSheet.FINEST}/" in address }
+        val maps = maps(hasOnlyFine, room = 3L * picture.size)
+        places.take(3).forEach { maps.save(it) }
+        assertEquals(sheets.take(3).toSet(), maps.sheets.value, "these fit")
+
+        sheets.take(3).forEachIndexed { i, sheet -> File(folder, "maps/${sheet.fileName}").setLastModified(1_000_000L * (i + 1)) }
+        maps.read(sheets[0])
+        maps.save(places[3])
+
+        assertEquals(setOf(sheets[0], sheets[2], sheets[3]), maps.sheets.value)
+        assertEquals(maps.sheets.value, maps().sheets.value, "the file is gone too")
     }
 }

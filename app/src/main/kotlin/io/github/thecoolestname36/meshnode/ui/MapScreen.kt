@@ -75,7 +75,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toIntSize
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.AlertDialog
@@ -147,7 +146,9 @@ fun MapScreen(
     onAutomaticMaps: (Boolean) -> Unit,
 ) {
     val sheets by saved.sheets.collectAsStateWithLifecycle()
+    val withoutMap by saved.withoutMap.collectAsStateWithLifecycle()
     val saving by saved.saving.collectAsStateWithLifecycle()
+    val failed by saved.failed.collectAsStateWithLifecycle()
     val field = (state as? MapState.Ready)?.map
     val own = mesh.ownFix?.place?.toWorld() // also before the radio is connected
 
@@ -157,26 +158,19 @@ fun MapScreen(
     val hasPlace by remember { derivedStateOf { view.centre != null } }
     var isFolded by rememberSaveable { mutableStateOf(false) } // wherever the map goes, until the user unfolds it or opens the app anew
     /** The map that would show more here than those on the watch. */
-    val wanted by remember(field, sheets) {
+    val wanted by remember(field, sheets, withoutMap) {
+        val known = sheets + withoutMap
         derivedStateOf {
-            view.viewport?.takeIf { (field == null || it.centre !in field.placement) && it.lacksMap(sheets) }?.bestSheet()
+            view.viewport?.takeIf { (field == null || it.centre !in field.placement) && it.lacksMap(known) }?.bestSheet()
         }
     }
-    // The last one that was asked for. Without internet the app does not ask for it over and over, but leaves it to the user.
-    var tried by remember { mutableStateOf<TopoSheet?>(null) }
-    LifecycleStartEffect(Unit) {
-        tried = null
-        onStopOrDispose { }
-    }
-    val download = {
-        tried = wanted
-        view.centre?.let(onSaveMap)
-    }
+    val download = { view.centre?.let(onSaveMap) }
     if (automaticMaps == true) {
-        LaunchedEffect(wanted, tried) {
-            if (wanted == null || wanted == tried) return@LaunchedEffect
+        LaunchedEffect(wanted, failed) {
+            if (wanted == null || wanted in failed) return@LaunchedEffect
             delay(2.seconds) // until the map lies still, or a drag would fetch all that it passes
             saved.saving.first { it !is Saving.Busy }
+            if (wanted in saved.failed.value) return@LaunchedEffect // it was among those that came just now
             isFolded = true // whoever chose this does not want to be asked when it fails
             download()
         }
@@ -185,7 +179,9 @@ fun MapScreen(
     val downloadOrAsk = { if (automaticMaps == null) isChoosing = true else download() }
 
     ScreenScaffold {
-        Box(Modifier.fillMaxSize().background(Look.Ground)) {
+        // Here and not on the map itself, so that a drag moves it also where it starts on something that lies over it.
+        val moves = Modifier.claimTouches().pointerInput(view) { detectMoves(view::move) } // the watch's button leaves the app
+        Box(Modifier.fillMaxSize().background(Look.Ground).then(moves)) {
             if (hasPlace && state != MapState.Loading) {
                 FieldView(
                     field, saved, sheets, pictures, view, mesh,
@@ -195,6 +191,7 @@ fun MapScreen(
             }
             val line = when {
                 saving == Saving.Failed -> "Download failed"
+                saving == Saving.Nowhere -> "No map to download"
                 state is MapState.Unreadable -> "Can't read the map"
                 // That can take a while with a busy mesh. Before it there may be no radio near, and a line for that would stay.
                 mesh.link == Link.LoadingConfig || mesh.link == Link.LoadingNodes -> linkText(mesh.link)
@@ -216,7 +213,7 @@ fun MapScreen(
             val busy = saving as? Saving.Busy
             if (busy != null) {
                 Downloading(busy, atSide)
-            } else if (wanted != null && (automaticMaps != true || wanted == tried)) {
+            } else if (wanted != null && (automaticMaps != true || wanted in failed)) {
                 MapOffer(
                     isFolded,
                     onFold = { isFolded = it },
@@ -258,7 +255,7 @@ private fun Answer(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign
 @Composable
 private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: () -> Unit, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not move the map.
+        // Lower than its buttons, which are larger than they look, because fingers are. A tap between them must not reach the map.
         Box(
             (if (isFolded) Modifier.size(34.dp) else Modifier.matchParentSize().padding(horizontal = 3.dp, vertical = 4.dp))
                 .background(Look.Black, CircleShape).border(Look.Outline, CircleShape),
@@ -440,8 +437,6 @@ private fun FieldView(
             }
             .requestFocusOnHierarchyActive()
             .focusable()
-            .claimTouches() // the watch's button leaves the app
-            .pointerInput(Unit) { detectMoves(view::move) }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onLongPress = { at ->

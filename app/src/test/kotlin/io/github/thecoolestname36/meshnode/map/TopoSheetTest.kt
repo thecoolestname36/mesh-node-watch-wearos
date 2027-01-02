@@ -70,6 +70,20 @@ class TopoSheetTest {
         assertTrue("size=1920,1920" in fine.address && 'E' !in fine.address.substringAfter('?'))
     }
 
+    @Test
+    fun `the question whether there is a map is about the tiles of the sheet, in the numbers of web map tiles`() {
+        fun tiles(sheet: TopoSheet) = sheet.coverage.substringAfter("/tilemap/").split('/').map(String::toInt)
+        // Worked out with the formula of web map tiles, not with ours: the one with the summit is 19295 from the west and 24495 from the north.
+        val (level, top, left, wide, high) = tiles(fine)
+        assertEquals(16, level)
+        assertTrue(19_295 in left..<left + wide && 24_495 in top..<top + high, fine.coverage)
+        assertTrue(wide in 8..9 && high in 8..9, "1920 pixels are seven and a half tiles")
+
+        val atDateLine = tiles(TopoSheet.around(LatLng(52.0, -179.9).toWorld(), 10)) // it reaches beyond the edge of the world
+        assertEquals(0, atDateLine[2])
+        assertTrue(atDateLine[3] in 1..8)
+    }
+
     private fun drawn(metresAcross: Double, vararg saved: TopoSheet, from: LatLng = summit) = from.toWorld().let {
         Viewport(it, 480 / metresAcross * it.groundScale, Size(480f, 480f)).sheetsToDraw(saved.toList())
     }

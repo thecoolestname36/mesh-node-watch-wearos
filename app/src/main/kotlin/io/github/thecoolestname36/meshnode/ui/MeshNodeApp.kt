@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -94,6 +95,10 @@ fun MeshNodeApp(
     val texts by talk.messages.list.collectAsStateWithLifecycle()
     val pins by talk.waypoints.list.collectAsStateWithLifecycle()
     val showsWaypoints by settings.showsWaypoints.collectAsStateWithLifecycle()
+    LifecycleStartEffect(savedMaps) {
+        savedMaps.forgetFailures() // there may be internet by now
+        onStopOrDispose { }
+    }
     val automaticMaps by settings.automaticMaps.collectAsStateWithLifecycle()
     val hidden by settings.hiddenChannels.collectAsStateWithLifecycle()
     val maxAge by settings.maxAge.collectAsStateWithLifecycle()
@@ -261,7 +266,10 @@ fun MeshNodeApp(
                             onOpenChannels = { screens.navigate("channels") },
                             onShowWaypoints = settings::showWaypoints,
                             automaticMaps = automaticMaps == true,
-                            onAutomaticMaps = settings::downloadMaps,
+                            onAutomaticMaps = {
+                                settings.downloadMaps(it)
+                                savedMaps.forgetFailures() // whoever switches it on wants to see it work
+                            },
                         )
                     }
                     composable("age") {

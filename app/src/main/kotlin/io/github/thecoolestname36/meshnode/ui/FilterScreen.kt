@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
@@ -28,7 +27,7 @@ fun FilterScreen(
 ) {
     val list = rememberTransformingLazyColumnState()
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader {
                     Text("Channels on map")

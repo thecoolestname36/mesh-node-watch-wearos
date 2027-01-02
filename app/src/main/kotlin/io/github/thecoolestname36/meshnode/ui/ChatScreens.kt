@@ -63,7 +63,7 @@ fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
     val chats = mesh.chats(messages)
     val list = rememberTransformingLazyColumnState()
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader {
                     Text(if (chats.isEmpty()) "No channels yet" else "Messages")
@@ -139,7 +139,7 @@ fun ChatScreen(
         input(if (answered == null) "To $name" else "Reply to ${mesh.writerOf(answered)}")
     }
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader {
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
@@ -47,7 +46,7 @@ fun SettingsScreen(
     val list = rememberTransformingLazyColumnState()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader { Text("Settings") }
             }
@@ -130,7 +129,7 @@ fun SettingsScreen(
 fun AgeScreen(maxAge: MaxAge, onPick: (MaxAge) -> Unit) {
     val list = rememberTransformingLazyColumnState()
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader { Text("Positions from") }
             }

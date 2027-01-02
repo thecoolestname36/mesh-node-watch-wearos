@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
@@ -30,7 +29,7 @@ fun NodeScreen(mesh: Mesh, num: Int, now: Int, onWrite: () -> Unit, onRequestInf
     val list = rememberTransformingLazyColumnState()
     val node = mesh.nodes[num]
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item { ListHeader { Text(node?.longName ?: "Gone from the radio", textAlign = TextAlign.Center) } }
             items(node?.let { mesh.facts(it, now) }.orEmpty()) { (name, value) ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {

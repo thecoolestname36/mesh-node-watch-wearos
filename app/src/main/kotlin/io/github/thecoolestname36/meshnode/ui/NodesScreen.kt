@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.FilledTonalButton
@@ -32,7 +31,7 @@ fun NodesScreen(
     val list = rememberTransformingLazyColumnState()
     val nodes = mesh.nearestFirst(mesh.shown(hiddenChannels))
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader {
                     // Without an own place no distance is known.
@@ -53,7 +52,7 @@ fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, 
     val spot = mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)).find { stack -> stack.members.any { it.num == num } }
     val nodes = spot?.members.orEmpty().sortedByDescending { it.fix?.time }
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader {
                     Text("${nodes.size} at this place")

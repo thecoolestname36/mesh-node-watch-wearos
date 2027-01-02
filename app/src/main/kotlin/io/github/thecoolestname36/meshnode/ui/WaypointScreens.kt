@@ -66,7 +66,7 @@ fun WaypointScreen(
     val where = mesh.nameOf(pin.chat)
     var isAsking by rememberSaveable { mutableStateOf<String?>(null) }
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item { ListHeader { Text("${pin.emoji} ${pin.waypoint.name.ifBlank { "Waypoint" }}", textAlign = TextAlign.Center) } }
             if (pin.waypoint.description.isNotBlank()) {
                 item {
@@ -122,7 +122,7 @@ fun WaypointScreen(
 fun PinsScreen(pins: List<Pin>, now: Int, onOpen: (Pin) -> Unit) {
     val list = rememberTransformingLazyColumnState()
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item { ListHeader { Text("${pins.size} at this place") } }
             items(pins, key = { it.key }) { pin ->
                 Field("${pin.emoji} ${pin.waypoint.name.ifBlank { "Waypoint" }}", agoText(pin.time, now)) { onOpen(pin) }
@@ -184,7 +184,7 @@ fun EditWaypointScreen(
     }
     val chat = pin?.chat ?: target?.let(Chat::InChannel)
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item { ListHeader { Text(if (pin == null) "New waypoint" else "Edit waypoint") } }
             item {
                 Field("Name", draft.name.ifEmpty { "None yet" }) {

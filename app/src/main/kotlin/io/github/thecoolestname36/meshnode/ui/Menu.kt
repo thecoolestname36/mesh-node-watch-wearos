@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -60,6 +61,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.hierarchicalFocusGroup
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
@@ -115,14 +119,40 @@ internal fun LinkIcon(link: Link, size: Dp = 20.dp, colour: Color = link.colour,
     Icon(painterResource(icon), description, Modifier.size(size), colour)
 }
 
-/** Ends a list above the menu button, which lies over the foot of every page, and begins it below the clock. */
+/**
+ * The rows of a page. They begin below the clock and end above the menu button, which lie over every page. What scrolls behind these two
+ * fades, and cannot be tapped.
+ */
 @Composable
-internal fun PaddingValues.aboveMenu() = PaddingValues(
-    start = 10.dp,
-    end = 10.dp,
-    top = calculateTopPadding() + LocalBelowClock.current,
-    bottom = maxOf(calculateBottomPadding(), 56.dp),
-)
+internal fun PageRows(list: TransformingLazyColumnState, padding: PaddingValues, rows: TransformingLazyColumnScope.() -> Unit) {
+    val labels = LocalBelowClock.current
+    val end = maxOf(padding.calculateBottomPadding(), 56.dp)
+    TransformingLazyColumn(
+        state = list,
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = padding.calculateTopPadding() + labels, bottom = end),
+        modifier = Modifier.noTapsBehind(ABOVE + labels, BELOW).drawWithContent {
+            drawContent()
+            // Painted over, which takes less than fading the rows themselves: every page is black.
+            val top = (ABOVE + labels).toPx()
+            val clear = top + FADE.toPx()
+            drawRect(Brush.verticalGradient(0f to Look.Black, top / clear to Look.Black, 1f to Color.Transparent, endY = clear), size = Size(size.width, clear))
+            val foot = size.height - end.toPx()
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Look.Black), startY = foot, endY = size.height), Offset(0f, foot))
+        },
+        content = rows,
+    )
+}
+
+/**
+ * A finger that just misses the clock or the menu button must not open a row behind them, so nothing there learns that it was touched.
+ * A drag that starts there still scrolls.
+ */
+private fun Modifier.noTapsBehind(top: Dp, foot: Dp) = pointerInput(top, foot) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
+        if (down.position.y < top.toPx() || down.position.y > size.height - foot.toPx()) down.consume()
+    }
+}
 
 /**
  * The button that opens the menu, and tells on every page whether there is a connection. Over an open menu it is an X, which
@@ -194,7 +224,10 @@ fun Menu(current: Page, link: Link, unread: Int, onPick: (Page) -> Unit, onClose
 
 /** Kept free for the clock and for the X. */
 private val ABOVE = 26.dp
-private val BELOW = 46.dp
+private val BELOW = 50.dp
+
+/** How far below the clock the rows are whole again. */
+private val FADE = 14.dp
 
 private val ROW = 52.dp
 private val GAP = 4.dp
@@ -218,7 +251,7 @@ internal fun Overlay(scroll: ScrollState, onClose: () -> Unit, content: @Composa
             .hierarchicalFocusGroup(active = true),
     ) {
         Column(
-            Modifier.padding(top = ABOVE).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
+            Modifier.padding(top = ABOVE).noTapsBehind(0.dp, BELOW).fadeWhereMore(scroll).requestFocusOnHierarchyActive() // below the time
                 .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus).verticalScroll(scroll)
                 .padding(start = 30.dp, end = 30.dp, bottom = BELOW), // the last row ends above the X
             verticalArrangement = Arrangement.spacedBy(GAP),
@@ -248,7 +281,7 @@ private fun Modifier.fadeWhereMore(scroll: ScrollState) = graphicsLayer { compos
     val before = (scroll.value / 24.dp.toPx()).coerceIn(0f, 1f) // little by little, or it would jump
     val after = ((scroll.maxValue - scroll.value) / 24.dp.toPx()).coerceIn(0f, 1f)
     fun rest(of: Float) = Color.Black.copy(alpha = 1f - of)
-    val top = 14.dp.toPx()
+    val top = FADE.toPx()
     val foot = size.height - 60.dp.toPx()
     drawRect(Brush.verticalGradient(listOf(rest(before), Color.Black), endY = top), size = Size(size.width, top), blendMode = BlendMode.DstIn)
     drawRect(

@@ -34,7 +34,7 @@ Package `io.github.thecoolestname36.meshnode` in `app/src/main/kotlin`:
 | `map/` | `World` and `Placement` (where things lie), `Viewport` (what the screen shows), `MapView` (how the user moves it), `KmlReader` and `KmlModel`, `MapFile`, `FieldMap` (the built-in picture), `TopoSheet` and `SavedMaps` (saved topographic maps), `Groups` (dots that would cover each other) |
 | `settings/` | `Settings`: the radios that were added, the one in use, whether the user disconnected it, what belongs to each (name, channel switches, last place), how old a position may be, and whether maps download by themselves, in SharedPreferences |
 | `time/` | `Clocks`: the stopwatch and the timer, as the moment when they were started, so nothing has to run |
-| `ui/` | One file for each screen, `MeshNodeApp` with the navigation and `Talk` (all that the app has of one radio), `Menu` (the button over every page, the pages, and the overlay that both menus use), `ClockLabel` and `ClockMenu` (the clock, the stopwatch and the timer), `Confirm` (the yes of every question), `Format` for text, `Look` for every colour |
+| `ui/` | One file for each screen, `MeshNodeApp` with the navigation and `Talk` (all that the app has of one radio), `Menu` (the button over every page, the pages, the list that each page is, and the overlay that both menus use), `ClockLabel` and `ClockMenu` (the clock, the stopwatch and the timer), `Confirm` (the yes of every question), `Format` for text, `Look` for every colour |
 
 - `app/src/debug`: `NetworkActivity`, the same app over TCP instead of Bluetooth, for the simulator. Nothing else belongs there.
 - `app/src/test`: automatic tests that run without a device.
@@ -233,6 +233,9 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
   `talk` above all: with an old one a text would go to the radio that was in use before.
 - No row gets smaller near the round edge, in no list: the maintainer chose so. Wear OS does that by itself in an `AlertDialog`, so each
   gets `NoShrinking`, and the overload of it that takes a `transformationSpec`. Whatever scrolls has the scroll bar of Wear OS.
+- The list of a page is `PageRows`, which fades its rows behind the clock and the menu button and lets no tap through there: a finger that
+  just missed the button opened a row. It takes the start of a touch away from the rows, so that a drag still scrolls. Only the lists in a
+  `Dialog`, which covers both buttons, go without it.
 - `MapView.viewport` changes with every step of a drag. Read it while drawing or in a `derivedStateOf` whose result seldom changes; one
   that others are derived from needs `structuralEqualityPolicy()`, or it passes on equal results too.
 - The nodes and waypoints are drawn on a layer of their own, which a drag only moves (`OnLayer` in `MapScreen.kt`). Android can record such

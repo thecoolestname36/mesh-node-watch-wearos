@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
@@ -102,7 +101,7 @@ private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (N
     val radios by remember { bluetooth.nearby() }.collectAsStateWithLifecycle(emptyList())
     val list = rememberTransformingLazyColumnState()
     ScreenScaffold(list) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
+        PageRows(list, padding) {
             item {
                 ListHeader {
                     Text(if (radios.isEmpty()) "Looking for radios" else "Add radio")

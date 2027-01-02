@@ -36,10 +36,7 @@ import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
-import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.radio.Bluetooth
 import io.github.thecoolestname36.meshnode.radio.NearbyRadio
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
@@ -104,11 +101,10 @@ private fun AskToAllow(onAnswer: () -> Unit) {
 private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (NearbyRadio) -> Unit) {
     val radios by remember { bluetooth.nearby() }.collectAsStateWithLifecycle(emptyList())
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     Text(if (radios.isEmpty()) "Looking for radios" else "Add radio")
                 }
             }
@@ -116,8 +112,7 @@ private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (N
                 FilledTonalButton(
                     border = Look.Outline,
                     onClick = { onPick(radio) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                     secondaryLabel = { Text(if (added.any { it.address == radio.address }) "Added already" else strengthText(radio.strength)) },
                     label = { Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
@@ -125,7 +120,7 @@ private fun RadioList(bluetooth: Bluetooth, added: List<ChosenRadio>, onPick: (N
             item {
                 Text(
                     "A radio that is connected to a phone does not show here.",
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).transformedHeight(this, shape),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodySmall,

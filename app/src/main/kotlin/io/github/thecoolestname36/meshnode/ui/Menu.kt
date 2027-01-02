@@ -30,9 +30,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -64,9 +67,12 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScrollIndicator
 import androidx.wear.compose.material3.Text
 import io.github.thecoolestname36.meshnode.R
 import io.github.thecoolestname36.meshnode.radio.Link
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 
 /** The pages of the app: those of the official one, with its names and icons and in its order. */
 enum class Page(val label: String, @param:DrawableRes val icon: Int) {
@@ -218,7 +224,22 @@ internal fun Overlay(scroll: ScrollState, onClose: () -> Unit, content: @Composa
             verticalArrangement = Arrangement.spacedBy(GAP),
             content = content,
         )
+        ScrollBar(scroll, Modifier.align(Alignment.CenterEnd))
     }
+}
+
+/** Where one is in the rows, as the pages show it: at first and while they move, and only if there are more than fit. */
+@Composable
+private fun ScrollBar(scroll: ScrollState, modifier: Modifier) {
+    var isShown by remember { mutableStateOf(true) }
+    LaunchedEffect(scroll.isScrollInProgress, scroll.maxValue) { // that changes when other rows take the place of the first ones
+        isShown = true
+        if (!scroll.isScrollInProgress) {
+            delay(2.5.seconds)
+            isShown = false
+        }
+    }
+    if (isShown && scroll.maxValue in 1..<Int.MAX_VALUE) ScrollIndicator(scroll, modifier) // it is that before the rows are measured
 }
 
 /** Lets the rows fade towards an edge behind which there are more, so that one sees them go on, also behind the X. */

@@ -78,7 +78,7 @@ automatically from then on, or just this one.
 | Zoom | Turn the bezel, or pinch |
 | Look around | Drag the map |
 | Let maps download by themselves, or stop that | "Settings", "Download maps automatically". The map of a new area then comes once you stop moving the map for two seconds |
-| See whether a map is downloading | A green ring around the download symbol, at the right edge, fills up. It goes when the map is there |
+| See whether a map is downloading | A green ring around the download symbol, at the left edge, fills up. It goes when the map is there |
 | Get the offer to download a map out of the way | The red X next to "Download map" folds it up into one green button, wherever you look. A tap on it unfolds the offer again, and so does opening the app anew |
 | Go back to yourself | Tap an empty spot on the map |
 | See where somebody is heading | The white arrow on a dot, while that node moves. North is up |

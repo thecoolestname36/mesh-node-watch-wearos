@@ -6,17 +6,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
-import androidx.wear.compose.material3.lazy.TransformationSpec
-import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
 import io.github.thecoolestname36.meshnode.radio.Node
@@ -35,18 +30,17 @@ fun NodesScreen(
     onOpenNode: (Int) -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     val nodes = mesh.nearestFirst(mesh.shown(hiddenChannels))
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     // Without an own place no distance is known.
                     Text(if (nodes.isEmpty()) "No nodes" else if (mesh.own?.fix != null) "Nearest first" else "Last heard first")
                 }
             }
             items(nodes, key = { it.num }) { node ->
-                NodeButton(mesh, node, now, shape, onOpenNode)
+                NodeButton(mesh, node, now, onOpenNode)
             }
         }
     }
@@ -56,28 +50,26 @@ fun NodesScreen(
 @Composable
 fun PlaceScreen(mesh: Mesh, num: Int, hiddenChannels: Set<Int>, maxAge: MaxAge, now: Int, onOpenNode: (Int) -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     val spot = mesh.stacks(mesh.onMap(hiddenChannels, maxAge, now)).find { stack -> stack.members.any { it.num == num } }
     val nodes = spot?.members.orEmpty().sortedByDescending { it.fix?.time }
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     Text("${nodes.size} at this place")
                 }
             }
-            items(nodes, key = { it.num }) { node -> NodeButton(mesh, node, now, shape, onOpenNode) }
+            items(nodes, key = { it.num }) { node -> NodeButton(mesh, node, now, onOpenNode) }
         }
     }
 }
 
 @Composable
-private fun TransformingLazyColumnItemScope.NodeButton(mesh: Mesh, node: Node, now: Int, shape: TransformationSpec, onOpen: (Int) -> Unit) =
+private fun NodeButton(mesh: Mesh, node: Node, now: Int, onOpen: (Int) -> Unit) =
     FilledTonalButton(
         border = Look.Outline,
         onClick = { onOpen(node.num) },
-        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-        transformation = SurfaceTransformation(shape),
+        modifier = Modifier.fillMaxWidth(),
         secondaryLabel = { Text(mesh.placeText(node, now)) },
         label = { Text(node.longName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     )

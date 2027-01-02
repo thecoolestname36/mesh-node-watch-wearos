@@ -15,11 +15,8 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.RadioButton
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
-import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.BuildConfig
 import io.github.thecoolestname36.meshnode.radio.MaxAge
 import io.github.thecoolestname36.meshnode.radio.Mesh
@@ -38,18 +35,16 @@ fun SettingsScreen(
     onAutomaticMaps: (Boolean) -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) { Text("Settings") }
+                ListHeader { Text("Settings") }
             }
             item {
                 FilledTonalButton(
                     border = Look.Outline,
                     onClick = onOpenAge,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                     secondaryLabel = { Text(maxAgeText(maxAge)) },
                     label = { Text("Positions from") },
                 )
@@ -59,8 +54,7 @@ fun SettingsScreen(
                 FilledTonalButton(
                     border = Look.Outline,
                     onClick = onOpenChannels,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                     secondaryLabel = { Text(if (off == 0) "All shown" else if (off == 1) "1 channel off" else "$off channels off") },
                     label = { Text("Channels on map") },
                 )
@@ -69,8 +63,7 @@ fun SettingsScreen(
                 SwitchButton(
                     checked = showsWaypoints,
                     onCheckedChange = onShowWaypoints,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape).let { if (showsWaypoints) it else Outlined(it) },
+                    modifier = Modifier.fillMaxWidth().outlinedUnless(showsWaypoints),
                     label = { Text("Show waypoints") },
                 )
             }
@@ -78,15 +71,14 @@ fun SettingsScreen(
                 SwitchButton(
                     checked = automaticMaps,
                     onCheckedChange = onAutomaticMaps,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape).let { if (automaticMaps) it else Outlined(it) },
+                    modifier = Modifier.fillMaxWidth().outlinedUnless(automaticMaps),
                     label = { Text("Download maps automatically") },
                 )
             }
             item {
                 Text(
                     "Mesh Node, ${BuildConfig.VERSION_NAME}",
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp).transformedHeight(this, shape),
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodySmall,
@@ -100,19 +92,17 @@ fun SettingsScreen(
 @Composable
 fun AgeScreen(maxAge: MaxAge, onPick: (MaxAge) -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) { Text("Positions from") }
+                ListHeader { Text("Positions from") }
             }
             items(MaxAge.entries) { age ->
                 val isOn = age == maxAge
                 RadioButton(
                     selected = isOn,
                     onSelect = { onPick(age) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape).let { if (isOn) it else Outlined(it) },
+                    modifier = Modifier.fillMaxWidth().outlinedUnless(isOn),
                     label = { Text(maxAgeText(age)) },
                 )
             }

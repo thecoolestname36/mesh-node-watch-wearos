@@ -212,7 +212,7 @@ fun MapScreen(
                     style = MaterialTheme.typography.labelSmall, // or the longest would not fit above the round edge of a small watch
                 )
             }
-            val atSide = Modifier.align(Alignment.CenterEnd)
+            val atSide = Modifier.align(Alignment.CenterStart)
             val busy = saving as? Saving.Busy
             if (busy != null) {
                 Downloading(busy, atSide)
@@ -236,6 +236,7 @@ fun MapScreen(
         }
     }
     AlertDialog(
+        transformationSpec = NoShrinking,
         visible = isChoosing,
         onDismissRequest = { isChoosing = false },
         title = { Text("Download maps automatically?") },
@@ -253,7 +254,7 @@ fun MapScreen(
 @Composable
 private fun Answer(text: String) = Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 
-/** Offers to download a map of what is on the screen. The X folds it up into one button, in its place, which unfolds it again. */
+/** Offers to download a map of what is on the screen. The X folds it up into the first button, which unfolds it again. */
 @Composable
 private fun MapOffer(isFolded: Boolean, onFold: (Boolean) -> Unit, onDownload: () -> Unit, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {

@@ -41,12 +41,9 @@ import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
 import androidx.wear.compose.material3.TextButtonDefaults
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
-import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Delivery
 import io.github.thecoolestname36.meshnode.radio.Entry
@@ -65,11 +62,10 @@ import io.github.thecoolestname36.meshnode.radio.isOwn
 fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
     val chats = mesh.chats(messages)
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     Text(if (chats.isEmpty()) "No channels yet" else "Messages")
                 }
             }
@@ -80,8 +76,7 @@ fun ChatsScreen(mesh: Mesh, messages: List<Message>, onOpen: (Chat) -> Unit) {
                 FilledTonalButton(
                     border = Look.Outline,
                     onClick = { onOpen(chat) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                     secondaryLabel = {
                         val last = inChat.lastOrNull { !it.isReaction || !it.isRead }
                         Text(
@@ -126,7 +121,6 @@ fun ChatScreen(
     val entries = remember(messages) { messages.entries() }
     val end = entries.size + if (lacksKey) 2 else 1 // "Write"; the header is item 0
     val list = rememberTransformingLazyColumnState(initialAnchorItemIndex = end)
-    val shape = rememberTransformationSpec()
     var draft by rememberSaveable { mutableStateOf("") } // stays when it was sent, because the dialog shows it until it is gone
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var again by rememberSaveable { mutableStateOf<Int?>(null) } // the message, by its id, that the draft takes the place of
@@ -147,7 +141,7 @@ fun ChatScreen(
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -178,7 +172,7 @@ fun ChatScreen(
                 item {
                     Text(
                         "Your radio does not know the key of this node yet, so it cannot send it anything in private.",
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).transformedHeight(this, shape),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodySmall,
@@ -188,17 +182,15 @@ fun ChatScreen(
                     FilledTonalButton(
                         border = Look.Outline,
                         onClick = onRequestInfo,
-                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                        transformation = SurfaceTransformation(shape),
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text("Request user info") }
                 }
             }
             item {
                 Button(
                     onClick = { write(null) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = canWrite,
-                    transformation = SurfaceTransformation(shape),
                 ) { Text("Write", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
             }
         }
@@ -228,6 +220,7 @@ fun ChatScreen(
         }
     }
     AlertDialog(
+        transformationSpec = NoShrinking,
         visible = isAsking && hasReason && canWrite,
         onDismissRequest = { isAsking = false },
         title = { Text(if (fitting == draft) "Send to $name?" else "Too long. Send this much?") },
@@ -310,13 +303,12 @@ private fun Chip(reaction: Reaction) {
 @Composable
 private fun MessageScreen(entry: Entry, writerOf: (Message) -> String, canWrite: Boolean, onReact: (String) -> Unit, onReply: () -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item {
                 Text(
                     "${writerOf(entry.message)}: ${entry.message.text}",
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).transformedHeight(this, shape),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -343,15 +335,14 @@ private fun MessageScreen(entry: Entry, writerOf: (Message) -> String, canWrite:
                 item {
                     Button(
                         onClick = onReply,
-                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                        transformation = SurfaceTransformation(shape),
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text("Reply", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
                 }
             }
             items(entry.reactions) { reaction ->
                 Text(
                     "${reaction.emoji} ${reaction.by.joinToString(transform = writerOf)}",
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).transformedHeight(this, shape),
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     textAlign = TextAlign.Center,
                 )
             }

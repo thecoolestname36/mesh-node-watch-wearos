@@ -13,7 +13,7 @@ Wear OS, one Gradle module, no dependency injection, no database, no background 
 
 **Spend as little computing as possible.** A watch has a small battery and two slow cores, each about a tenth as fast as one of a PC.
 - No animations, and no visual flair that costs computing. Show a state with an icon, a colour or a word that stays still, also where the
-  official app lets something turn or move. What Wear OS brings by itself, such as rows that get smaller near the edge, may stay. Anything
+  official app lets something turn or move. What Wear OS brings by itself, such as the scroll bar, may stay. Anything
   else that moves needs the maintainer's word. Three things have it: the timer that flashes when it is done, which the maintainer wants to
   keep, and, for now, the clock menu that comes down from the clock and the chat that scrolls to a new message.
 - Draw again, and work out again, only when something that shows has changed. An open app that nobody touches does next to nothing.
@@ -229,8 +229,8 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
   LoRa, but without `rx_rssi`.
 - Values that the navigation gets when it is built stay as they were. Screens must read state inside `composable { }`. That goes for
   `talk` above all: with an old one a text would go to the radio that was in use before.
-- A row with `transformedHeight` but without a `SurfaceTransformation` gets less room near the edge and does not get smaller itself, so it
-  lies over the next one. The bubbles of a chat have neither.
+- No row gets smaller near the round edge, in no list: the maintainer chose so. Wear OS does that by itself in an `AlertDialog`, so each
+  gets `NoShrinking`, and the overload of it that takes a `transformationSpec`. Whatever scrolls has the scroll bar of Wear OS.
 - `MapView.viewport` changes with every step of a drag. Read it while drawing or in a `derivedStateOf` whose result seldom changes; one
   that others are derived from needs `structuralEqualityPolicy()`, or it passes on equal results too.
 - The nodes and waypoints are drawn on a layer of their own, which a drag only moves (`OnLayer` in `MapScreen.kt`). Android can record such

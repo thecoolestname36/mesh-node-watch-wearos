@@ -23,10 +23,7 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
-import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.settings.ChosenRadio
 
@@ -40,11 +37,10 @@ fun ConnectScreen(
     onAdd: (() -> Unit)?,
 ) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec() // rows get smaller towards the round edge
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     Text(if (radios.isEmpty()) "No radios yet" else "Radios")
                 }
             }
@@ -53,8 +49,7 @@ fun ConnectScreen(
                 FilledTonalButton(
                     border = Look.Outline,
                     onClick = { onOpen(radio) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                     icon = { LinkIcon(link) },
                     secondaryLabel = { Text(linkText(link)) },
                     label = { Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -64,8 +59,7 @@ fun ConnectScreen(
                 item {
                     Button(
                         onClick = onAdd,
-                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                        transformation = SurfaceTransformation(shape),
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text("Add radio", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
                 }
             }
@@ -87,18 +81,17 @@ fun OneRadioScreen(
     onRemove: () -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item {
-                ListHeader(Modifier.transformedHeight(this, shape), transformation = SurfaceTransformation(shape)) {
+                ListHeader {
                     Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 6.dp).transformedHeight(this, shape),
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -109,8 +102,7 @@ fun OneRadioScreen(
             item {
                 Button(
                     onClick = if (isInUse) onDisconnect else onConnect,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (isInUse) "Disconnect" else "Connect", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
             }
             if (onOpenNode != null) {
@@ -118,8 +110,7 @@ fun OneRadioScreen(
                     FilledTonalButton(
                         border = Look.Outline,
                         onClick = onOpenNode,
-                        modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                        transformation = SurfaceTransformation(shape),
+                        modifier = Modifier.fillMaxWidth(),
                     ) { Text("Details", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
                 }
             }
@@ -127,13 +118,13 @@ fun OneRadioScreen(
                 FilledTonalButton(
                     border = Look.Outline,
                     onClick = { isAsking = true },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape),
+                    modifier = Modifier.fillMaxWidth(),
                 ) { Text("Remove", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
             }
         }
     }
     AlertDialog(
+        transformationSpec = NoShrinking,
         visible = isAsking,
         onDismissRequest = { isAsking = false },
         title = { Text("Remove ${radio.name}?") },

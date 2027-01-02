@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
-import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
@@ -30,14 +29,10 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.RadioButton
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
 import androidx.wear.compose.material3.TextButtonDefaults
-import androidx.wear.compose.material3.lazy.TransformationSpec
-import androidx.wear.compose.material3.lazy.rememberTransformationSpec
-import androidx.wear.compose.material3.lazy.transformedHeight
 import io.github.thecoolestname36.meshnode.radio.Chat
 import io.github.thecoolestname36.meshnode.radio.Link
 import io.github.thecoolestname36.meshnode.radio.Mesh
@@ -67,7 +62,6 @@ fun WaypointScreen(
     onDeleteForEveryone: () -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     val canChange = pin.waypoint.isFor(mesh.ownNum)
     val where = mesh.nameOf(pin.chat)
     var isAsking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,13 +84,14 @@ fun WaypointScreen(
                     Text(value, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 }
             }
-            if (pin.delivery.canRepeat) item { Centred("Send again", shape) { isAsking = AGAIN } }
-            if (canChange) item { Centred("Edit", shape, isMain = !pin.delivery.canRepeat, onClick = onEdit) }
-            if (canChange && mesh.link == Link.Connected) item { Centred("Delete for everyone", shape, isMain = false) { isAsking = EVERYONE } }
-            item { Centred("Delete for me", shape, isMain = false) { isAsking = ME } }
+            if (pin.delivery.canRepeat) item { Centred("Send again") { isAsking = AGAIN } }
+            if (canChange) item { Centred("Edit", isMain = !pin.delivery.canRepeat, onClick = onEdit) }
+            if (canChange && mesh.link == Link.Connected) item { Centred("Delete for everyone", isMain = false) { isAsking = EVERYONE } }
+            item { Centred("Delete for me", isMain = false) { isAsking = ME } }
         }
     }
     AlertDialog(
+        transformationSpec = NoShrinking,
         visible = isAsking != null,
         onDismissRequest = { isAsking = null },
         title = { Text(if (isAsking == AGAIN) "Send to $where?" else "Delete waypoint?") },
@@ -126,12 +121,11 @@ fun WaypointScreen(
 @Composable
 fun PinsScreen(pins: List<Pin>, now: Int, onOpen: (Pin) -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item { ListHeader { Text("${pins.size} at this place") } }
             items(pins, key = { it.key }) { pin ->
-                Field("${pin.emoji} ${pin.waypoint.name.ifBlank { "Waypoint" }}", agoText(pin.time, now), shape) { onOpen(pin) }
+                Field("${pin.emoji} ${pin.waypoint.name.ifBlank { "Waypoint" }}", agoText(pin.time, now)) { onOpen(pin) }
             }
         }
     }
@@ -172,7 +166,6 @@ fun EditWaypointScreen(
     onSend: (Chat, Waypoint) -> Unit,
 ) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     var draft by rememberSaveable(stateSaver = WaypointSaver) { mutableStateOf(start) }
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     val target = chosen ?: channel
@@ -194,36 +187,35 @@ fun EditWaypointScreen(
         TransformingLazyColumn(state = list, contentPadding = padding.aboveMenu()) {
             item { ListHeader { Text(if (pin == null) "New waypoint" else "Edit waypoint") } }
             item {
-                Field("Name", draft.name.ifEmpty { "None yet" }, shape) {
+                Field("Name", draft.name.ifEmpty { "None yet" }) {
                     field = NAME
                     input("Name")
                 }
             }
-            item { Field("Icon", emojiOf(draft.icon), shape) { choosing = ICON } }
+            item { Field("Icon", emojiOf(draft.icon)) { choosing = ICON } }
             item {
-                Field("Description", draft.description.ifEmpty { "None" }, shape) {
+                Field("Description", draft.description.ifEmpty { "None" }) {
                     field = ABOUT
                     input("Description")
                 }
             }
             // The input of the watch gives back no empty text.
-            if (draft.description.isNotEmpty()) item { Centred("Remove description", shape, isMain = false) { change { description = "" } } }
-            item { Field("Expires", expiryText(draft, now), shape) { choosing = EXPIRES } }
+            if (draft.description.isNotEmpty()) item { Centred("Remove description", isMain = false) { change { description = "" } } }
+            item { Field("Expires", expiryText(draft, now)) { choosing = EXPIRES } }
             item {
                 val isLocked = draft.locked_to != 0
                 SwitchButton(
                     checked = isLocked,
                     onCheckedChange = { change { locked_to = if (it) mesh.ownNum ?: 0 else 0 } },
                     enabled = mesh.ownNum != null,
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape).let { if (isLocked) it else Outlined(it) },
+                    modifier = Modifier.fillMaxWidth().outlinedUnless(isLocked),
                     secondaryLabel = { Text(if (isLocked) "Only I can change it" else "Anybody can change it") },
                     label = { Text("Locked") },
                 )
             }
             // A change goes to those who have the waypoint already, and to nobody else.
-            if (pin == null) item { Field("Share with", chat?.let(mesh::nameOf) ?: "No channels yet", shape) { choosing = CHANNEL } }
-            item { Centred("Send", shape, isEnabled = draft.name.isNotBlank() && chat != null) {
+            if (pin == null) item { Field("Share with", chat?.let(mesh::nameOf) ?: "No channels yet") { choosing = CHANNEL } }
+            item { Centred("Send", isEnabled = draft.name.isNotBlank() && chat != null) {
                     chosen = target // what the question names stays
                     isAsking = true
                 } }
@@ -258,6 +250,7 @@ fun EditWaypointScreen(
         }
     }
     AlertDialog(
+        transformationSpec = NoShrinking,
         visible = isAsking && chat != null,
         onDismissRequest = { isAsking = false },
         title = { Text("Send to ${chat?.let(mesh::nameOf)}?") },
@@ -280,36 +273,33 @@ private fun publicWarning(mesh: Mesh, chat: Chat) =
 
 /** Something that can be changed, with what it is now. */
 @Composable
-private fun TransformingLazyColumnItemScope.Field(name: String, value: String, shape: TransformationSpec, onClick: () -> Unit) = FilledTonalButton(
+private fun Field(name: String, value: String, onClick: () -> Unit) = FilledTonalButton(
     border = Look.Outline,
     onClick = onClick,
-    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-    transformation = SurfaceTransformation(shape),
+    modifier = Modifier.fillMaxWidth(),
     secondaryLabel = { Text(value, maxLines = 2, overflow = TextOverflow.Ellipsis) },
     label = { Text(name) },
 )
 
 @Composable
-private fun TransformingLazyColumnItemScope.Centred(
+private fun Centred(
     text: String,
-    shape: TransformationSpec,
     isMain: Boolean = true,
     isEnabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().transformedHeight(this, shape)
+    val modifier = Modifier.fillMaxWidth()
     val label = @Composable { Text(text, Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
     if (isMain) {
-        Button(onClick, modifier, enabled = isEnabled, transformation = SurfaceTransformation(shape)) { label() }
+        Button(onClick, modifier, enabled = isEnabled) { label() }
     } else {
-        FilledTonalButton(onClick, modifier, border = Look.Outline, transformation = SurfaceTransformation(shape)) { label() }
+        FilledTonalButton(onClick, modifier, border = Look.Outline) { label() }
     }
 }
 
 @Composable
 private fun Icons(onPick: (Int) -> Unit, onOther: () -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             items(ICONS.chunked(3)) { row ->
@@ -324,7 +314,7 @@ private fun Icons(onPick: (Int) -> Unit, onOther: () -> Unit) {
                     }
                 }
             }
-            item { Centred("Other", shape, isMain = false, onClick = onOther) }
+            item { Centred("Other", isMain = false, onClick = onOther) }
         }
     }
 }
@@ -332,7 +322,6 @@ private fun Icons(onPick: (Int) -> Unit, onOther: () -> Unit) {
 @Composable
 private fun Choice(title: String, names: List<String>, isOn: (Int) -> Boolean, onPick: (Int) -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    val shape = rememberTransformationSpec()
     ScreenScaffold(list) { padding ->
         TransformingLazyColumn(state = list, contentPadding = padding) {
             item { ListHeader { Text(title) } }
@@ -340,8 +329,7 @@ private fun Choice(title: String, names: List<String>, isOn: (Int) -> Boolean, o
                 RadioButton(
                     selected = isOn(place),
                     onSelect = { onPick(place) },
-                    modifier = Modifier.fillMaxWidth().transformedHeight(this, shape),
-                    transformation = SurfaceTransformation(shape).let { if (isOn(place)) it else Outlined(it) },
+                    modifier = Modifier.fillMaxWidth().outlinedUnless(isOn(place)),
                     label = { Text(names[place]) },
                 )
             }

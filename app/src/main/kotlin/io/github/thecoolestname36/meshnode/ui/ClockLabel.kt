@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -44,24 +44,24 @@ import io.github.thecoolestname36.meshnode.R
 import io.github.thecoolestname36.meshnode.time.Count
 import kotlinx.coroutines.delay
 
-/** How much further down a page begins while a stopwatch or a timer shows below the clock. */
-internal val LocalBelowClock = compositionLocalOf { 0.dp }
+private val LABEL_HEIGHT = 20.dp
 
-/** The height of a label, and the room to the next. */
-internal val LABEL_ROW = 23.dp
+/** How far the icons beside the clock hang below it, or the round edge would cut them. */
+private val ROUND_EDGE = 6.dp
 
 /**
- * The time of day, as a button like the one for the menu. Below it are a stopwatch and a timer, side by side, or one of them in the
- * middle. All open the same menu.
+ * The time of day, as a button like the one for the menu, with a stopwatch and a timer. Below it they show their times, side by side, or
+ * one of them in the middle. Where rows scroll behind it there is no room for that: then each is only an icon beside the clock, the
+ * stopwatch left and the timer right. All open the same menu.
  */
 @Composable
-fun ClockLabel(stopwatch: Count?, timer: Count?, onClick: () -> Unit) {
+fun ClockLabel(stopwatch: Count?, timer: Count?, isCompact: Boolean, onClick: () -> Unit) {
     val time = TimeTextDefaults.rememberTimeSource(TimeTextDefaults.timeFormat()).currentTime()
     val isAlone = stopwatch == null && timer == null
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             // Larger than it looks, because fingers are.
-            Modifier.defaultMinSize(minWidth = 84.dp, minHeight = if (isAlone) 32.dp else 54.dp)
+            Modifier.defaultMinSize(minWidth = 84.dp, minHeight = if (isAlone || isCompact) 32.dp else 54.dp)
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics {
                     contentDescription = listOfNotNull(
@@ -74,11 +74,24 @@ fun ClockLabel(stopwatch: Count?, timer: Count?, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Label(time)
-            if (!isAlone) {
+            val stopwatchLabel = @Composable {
+                stopwatch?.let { Label(if (isCompact) null else textOf(it).value, R.drawable.ic_stopwatch, inkOf(it)) }
+            }
+            val timerLabel = @Composable { timer?.let { TimerLabel(it, isCompact) } }
+            if (isCompact && !isAlone) {
+                // Both places are kept, also for one alone, or the clock would not be in the middle.
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    stopwatch?.let { Label(textOf(it).value, R.drawable.ic_stopwatch, inkOf(it)) }
-                    timer?.let { TimerLabel(it) }
+                    Box(Modifier.padding(top = ROUND_EDGE).size(LABEL_HEIGHT)) { stopwatchLabel() }
+                    Label(time)
+                    Box(Modifier.padding(top = ROUND_EDGE).size(LABEL_HEIGHT)) { timerLabel() }
+                }
+            } else {
+                Label(time)
+                if (!isAlone) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        stopwatchLabel()
+                        timerLabel()
+                    }
                 }
             }
         }
@@ -87,10 +100,12 @@ fun ClockLabel(stopwatch: Count?, timer: Count?, onClick: () -> Unit) {
 
 /** A timer that is done flashes, until the user does something about it. */
 @Composable
-private fun TimerLabel(timer: Count) {
-    val text by textOf(timer)
-    val isDone = timer.isDone(System.currentTimeMillis()) // asked again with each new text
+private fun TimerLabel(timer: Count, isCompact: Boolean) {
+    val shown = textOf(timer)
+    // Asked again with each new text, but as an icon it is drawn anew only when the time is up.
+    val isDone by remember(timer) { derivedStateOf { shown.value.let { timer.isDone(System.currentTimeMillis()) } } }
     val isLit by flashes(isDone)
+    val text = if (isCompact) null else shown.value
     when {
         isLit -> Label(text, R.drawable.ic_timer, Look.Ground, ground = Look.Connecting, edge = Look.Connecting)
         isDone -> Label(text, R.drawable.ic_timer, Look.Connecting, edge = Look.Connecting)
@@ -102,18 +117,20 @@ private fun inkOf(count: Count) = if (count.since == null) Look.Colours.outline 
 
 @Composable
 private fun Label(
-    text: String,
+    /** Null for the icon alone. */
+    text: String?,
     @DrawableRes icon: Int? = null,
     ink: Color = Look.Text,
     ground: Color = Look.Black,
     edge: Color = Look.Node,
 ) = Row(
-    Modifier.height(LABEL_ROW - 3.dp).background(ground, CircleShape).border(1.5.dp, edge, CircleShape).padding(horizontal = 8.dp),
+    Modifier.height(LABEL_HEIGHT).background(ground, CircleShape).border(1.5.dp, edge, CircleShape)
+        .padding(horizontal = if (text == null) 4.dp else 8.dp),
     horizontalArrangement = Arrangement.spacedBy(3.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (icon != null) Icon(painterResource(icon), null, Modifier.size(12.dp), ink)
-    SteadyText(text, ink, MaterialTheme.typography.labelMedium)
+    if (text != null) SteadyText(text, ink, MaterialTheme.typography.labelMedium)
 }
 
 /** A time whose width does not change with its digits, only with how many there are. */

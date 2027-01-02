@@ -139,15 +139,14 @@ internal fun PageScaffold(list: TransformingLazyColumnState, content: @Composabl
  */
 @Composable
 internal fun PageRows(list: TransformingLazyColumnState, padding: PaddingValues, rows: TransformingLazyColumnScope.() -> Unit) {
-    val labels = LocalBelowClock.current
     val end = maxOf(padding.calculateBottomPadding(), 56.dp)
     TransformingLazyColumn(
         state = list,
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = padding.calculateTopPadding() + labels, bottom = end),
-        modifier = Modifier.noTapsBehind(ABOVE + labels, BELOW).drawWithContent {
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = padding.calculateTopPadding(), bottom = end),
+        modifier = Modifier.noTapsBehind(ABOVE, BELOW).drawWithContent {
             drawContent()
             // Painted over, which takes less than fading the rows themselves: every page is black.
-            val top = (ABOVE + labels).toPx()
+            val top = ABOVE.toPx()
             val clear = top + FADE.toPx()
             drawRect(Brush.verticalGradient(0f to Look.Black, top / clear to Look.Black, 1f to Color.Transparent, endY = clear), size = Size(size.width, clear))
             val foot = size.height - end.toPx()

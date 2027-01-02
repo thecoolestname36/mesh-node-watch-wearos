@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -131,9 +130,9 @@ fun MeshNodeApp(
         val stopwatch by clocks.stopwatch.collectAsStateWithLifecycle()
         val timer by clocks.timer.collectAsStateWithLifecycle()
         val clock = @Composable {
-            // An open menu needs the room of the others.
-            val isAlone = isMenuOpen || isClockOpen
-            ClockLabel(stopwatch.takeUnless { isAlone }, timer.takeUnless { isAlone }) {
+            // Only the map has nothing behind the clock that scrolls.
+            val isOnMap = screen?.destination?.route.let { it == null || it == Page.Map.route }
+            ClockLabel(stopwatch, timer, isCompact = !isOnMap || isMenuOpen || isClockOpen) {
                 isMenuOpen = false
                 isClockOpen = !isClockOpen
             }
@@ -145,174 +144,172 @@ fun MeshNodeApp(
                 // Android may build the app anew while this screen is open. It must not come twice then.
                 if (bluetooth != null && (radios.isEmpty() || !bluetooth.isAllowed())) screens.navigate("add") { launchSingleTop = true }
             }
-            CompositionLocalProvider(LocalBelowClock provides if (stopwatch == null && timer == null) 0.dp else LABEL_ROW) {
-                val isOnTop = !isMenuOpen && !isClockOpen
-                SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = isOnTop)) {
-                    val openNode = { num: Int -> screens.navigate("node/$num") }
-                    composable(Page.Map.route) {
-                        MapScreen(
-                            map, savedMaps, sheets, followed, hidden, maxAge, now,
-                            pins = remember(pins, showsWaypoints, hidden, now) { if (showsWaypoints) pins.onMap(hidden, now) else emptyList() },
-                            openNode,
-                            onOpenPin = { pin ->
-                                val isAlone = pins.onMap(hidden, now).at(pin).size == 1
-                                screens.navigate((if (isAlone) "waypoint/" else "waypoints/") + Uri.encode(pin.key))
-                            },
-                            onNewPin = { screens.navigate("new waypoint/${it.latitude} ${it.longitude}") },
-                            onOpenPlace = { num -> screens.navigate("place/$num") },
-                            onSaveMap, automaticMaps, settings::downloadMaps,
-                        )
+            val isOnTop = !isMenuOpen && !isClockOpen
+            SwipeDismissableNavHost(screens, startDestination = Page.Map.route, Modifier.hierarchicalFocusGroup(active = isOnTop)) {
+                val openNode = { num: Int -> screens.navigate("node/$num") }
+                composable(Page.Map.route) {
+                    MapScreen(
+                        map, savedMaps, sheets, followed, hidden, maxAge, now,
+                        pins = remember(pins, showsWaypoints, hidden, now) { if (showsWaypoints) pins.onMap(hidden, now) else emptyList() },
+                        openNode,
+                        onOpenPin = { pin ->
+                            val isAlone = pins.onMap(hidden, now).at(pin).size == 1
+                            screens.navigate((if (isAlone) "waypoint/" else "waypoints/") + Uri.encode(pin.key))
+                        },
+                        onNewPin = { screens.navigate("new waypoint/${it.latitude} ${it.longitude}") },
+                        onOpenPlace = { num -> screens.navigate("place/$num") },
+                        onSaveMap, automaticMaps, settings::downloadMaps,
+                    )
+                }
+                composable("waypoints/{key}") { entry ->
+                    val tapped = pins.find { it.key == entry.arguments!!.getString("key") }
+                    val there = tapped?.let { pins.onMap(hidden, now).at(it) }.orEmpty()
+                    if (there.isEmpty()) LaunchedEffect(Unit) { screens.popBackStack(Page.Map.route, inclusive = false) }
+                    PinsScreen(there, now) { screens.navigate("waypoint/${Uri.encode(it.key)}") }
+                }
+                composable("waypoint/{key}") { entry ->
+                    val pin = pins.find { it.key == entry.arguments!!.getString("key") }
+                    if (pin == null) {
+                        LaunchedEffect(Unit) { screens.popBackStack(Page.Map.route, inclusive = false) } // it is over, or somebody deleted it
+                        return@composable
                     }
-                    composable("waypoints/{key}") { entry ->
-                        val tapped = pins.find { it.key == entry.arguments!!.getString("key") }
-                        val there = tapped?.let { pins.onMap(hidden, now).at(it) }.orEmpty()
-                        if (there.isEmpty()) LaunchedEffect(Unit) { screens.popBackStack(Page.Map.route, inclusive = false) }
-                        PinsScreen(there, now) { screens.navigate("waypoint/${Uri.encode(it.key)}") }
-                    }
-                    composable("waypoint/{key}") { entry ->
-                        val pin = pins.find { it.key == entry.arguments!!.getString("key") }
-                        if (pin == null) {
-                            LaunchedEffect(Unit) { screens.popBackStack(Page.Map.route, inclusive = false) } // it is over, or somebody deleted it
-                            return@composable
-                        }
-                        WaypointScreen(
-                            mesh, pin, now,
-                            onEdit = { screens.navigate("edit waypoint/${Uri.encode(pin.key)}") },
-                            onSendAgain = { talk.radio.sendWaypoint(pin.chat, pin.waypoint) },
-                            onDeleteForMe = { talk.waypoints.remove(pin.key) },
-                            onDeleteForEveryone = {
-                                screens.popBackStack(Page.Map.route, inclusive = false) // where it goes away once the radio took it
-                                talk.radio.deleteWaypoint(pin) {
-                                    Toast.makeText(context, "Not deleted. Try again in 10 seconds.", Toast.LENGTH_LONG).show()
-                                }
-                            },
-                        )
-                    }
-                    composable("edit waypoint/{key}") { entry ->
-                        val pin = pins.find { it.key == entry.arguments!!.getString("key") }
-                        if (pin == null) {
-                            LaunchedEffect(Unit) {
-                                Toast.makeText(context, "This waypoint was deleted", Toast.LENGTH_LONG).show()
-                                screens.popBackStack(Page.Map.route, inclusive = false)
+                    WaypointScreen(
+                        mesh, pin, now,
+                        onEdit = { screens.navigate("edit waypoint/${Uri.encode(pin.key)}") },
+                        onSendAgain = { talk.radio.sendWaypoint(pin.chat, pin.waypoint) },
+                        onDeleteForMe = { talk.waypoints.remove(pin.key) },
+                        onDeleteForEveryone = {
+                            screens.popBackStack(Page.Map.route, inclusive = false) // where it goes away once the radio took it
+                            talk.radio.deleteWaypoint(pin) {
+                                Toast.makeText(context, "Not deleted. Try again in 10 seconds.", Toast.LENGTH_LONG).show()
                             }
-                            return@composable
-                        }
-                        EditWaypointScreen(mesh, pin, pin.waypoint, channel = null, now, onWriting) { chat, waypoint ->
-                            talk.radio.sendWaypoint(chat, waypoint)
+                        },
+                    )
+                }
+                composable("edit waypoint/{key}") { entry ->
+                    val pin = pins.find { it.key == entry.arguments!!.getString("key") }
+                    if (pin == null) {
+                        LaunchedEffect(Unit) {
+                            Toast.makeText(context, "This waypoint was deleted", Toast.LENGTH_LONG).show()
                             screens.popBackStack(Page.Map.route, inclusive = false)
                         }
+                        return@composable
                     }
-                    composable("new waypoint/{place}") { entry ->
-                        val (latitude, longitude) = entry.arguments!!.getString("place")!!.split(' ').map { (it.toDouble() * 1e7).roundToInt() }
-                        EditWaypointScreen(
-                            mesh, pin = null, newWaypoint(latitude, longitude),
-                            channel = mesh.channelForWaypoint(settings.waypointChannel), now, onWriting,
-                        ) { chat, waypoint ->
-                            if (chat is Chat.InChannel) settings.waypointChannel = chat.index
-                            settings.showWaypoints(true) // or it would go out and show nowhere
-                            talk.radio.sendWaypoint(chat, waypoint.newBuilder().also { it.id = newWaypointId() }.build())
-                            screens.popBackStack(Page.Map.route, inclusive = false)
-                        }
+                    EditWaypointScreen(mesh, pin, pin.waypoint, channel = null, now, onWriting) { chat, waypoint ->
+                        talk.radio.sendWaypoint(chat, waypoint)
+                        screens.popBackStack(Page.Map.route, inclusive = false)
                     }
-                    composable(Page.Nodes.route) { NodesScreen(followed, hidden, now, openNode) }
-                    composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
-                        PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
+                }
+                composable("new waypoint/{place}") { entry ->
+                    val (latitude, longitude) = entry.arguments!!.getString("place")!!.split(' ').map { (it.toDouble() * 1e7).roundToInt() }
+                    EditWaypointScreen(
+                        mesh, pin = null, newWaypoint(latitude, longitude),
+                        channel = mesh.channelForWaypoint(settings.waypointChannel), now, onWriting,
+                    ) { chat, waypoint ->
+                        if (chat is Chat.InChannel) settings.waypointChannel = chat.index
+                        settings.showWaypoints(true) // or it would go out and show nowhere
+                        talk.radio.sendWaypoint(chat, waypoint.newBuilder().also { it.id = newWaypointId() }.build())
+                        screens.popBackStack(Page.Map.route, inclusive = false)
                     }
-                    composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
-                        val num = it.arguments!!.getInt("num")
-                        NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") }, onRequestInfo = { requestInfo(num) })
+                }
+                composable(Page.Nodes.route) { NodesScreen(followed, hidden, now, openNode) }
+                composable("place/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
+                    PlaceScreen(mesh, it.arguments!!.getInt("num"), hidden, maxAge, now, openNode)
+                }
+                composable("node/{num}", listOf(navArgument("num") { type = NavType.IntType })) {
+                    val num = it.arguments!!.getInt("num")
+                    NodeScreen(mesh, num, now, onWrite = { screens.navigate("direct/$num") }, onRequestInfo = { requestInfo(num) })
+                }
+                val openChat = { chat: Chat ->
+                    screens.navigate(
+                        when (chat) {
+                            is Chat.InChannel -> "chat/${chat.index}"
+                            is Chat.With -> "direct/${chat.node}"
+                        },
+                    )
+                }
+                val showChat: @Composable (Chat) -> Unit = { chat ->
+                    ChatScreen(
+                        mesh,
+                        chat,
+                        texts.filter { it.chat == chat },
+                        now,
+                        onRead = { talk.messages.markRead(chat) },
+                        onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
+                        onWriting,
+                        onSend = { text, replyTo, instead ->
+                            instead?.let(talk.messages::remove)
+                            talk.radio.send(chat, text, replyTo)
+                        },
+                        onReact = { emoji, message ->
+                            val before = texts.filter { it.chat == chat }.ownReaction(emoji, message)
+                            // Once given, an emoji cannot be given again, nor taken back. One that did not get through can be sent again.
+                            if (before == null || before.canRepeat) {
+                                before?.let { talk.messages.remove(it.id) }
+                                talk.radio.send(chat, emoji, replyTo = message.id, isReaction = true)
+                            }
+                        },
+                    )
+                }
+                composable(Page.Messages.route) { ChatsScreen(mesh, texts, openChat) }
+                composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
+                    showChat(Chat.InChannel(it.arguments!!.getInt("channel")))
+                }
+                composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
+                    showChat(Chat.With(it.arguments!!.getInt("node")))
+                }
+                composable(Page.Settings.route) {
+                    val saved by savedMaps.sheets.collectAsStateWithLifecycle()
+                    val size by produceState<Long?>(null, saved) { value = savedMaps.size() }
+                    SettingsScreen(
+                        mesh, hidden, maxAge, showsWaypoints,
+                        onOpenAge = { screens.navigate("age") },
+                        onOpenChannels = { screens.navigate("channels") },
+                        onShowWaypoints = settings::showWaypoints,
+                        automaticMaps = automaticMaps == true,
+                        onAutomaticMaps = {
+                            settings.downloadMaps(it)
+                            savedMaps.forgetFailures() // whoever switches it on wants to see it work
+                        },
+                        maps = saved.size, size, onDeleteMaps,
+                    )
+                }
+                composable("age") {
+                    AgeScreen(maxAge) {
+                        settings.showUpTo(it)
+                        screens.popBackStack()
                     }
-                    val openChat = { chat: Chat ->
-                        screens.navigate(
-                            when (chat) {
-                                is Chat.InChannel -> "chat/${chat.index}"
-                                is Chat.With -> "direct/${chat.node}"
-                            },
-                        )
-                    }
-                    val showChat: @Composable (Chat) -> Unit = { chat ->
-                        ChatScreen(
-                            mesh,
-                            chat,
-                            texts.filter { it.chat == chat },
-                            now,
-                            onRead = { talk.messages.markRead(chat) },
-                            onRequestInfo = { if (chat is Chat.With) requestInfo(chat.node) },
-                            onWriting,
-                            onSend = { text, replyTo, instead ->
-                                instead?.let(talk.messages::remove)
-                                talk.radio.send(chat, text, replyTo)
-                            },
-                            onReact = { emoji, message ->
-                                val before = texts.filter { it.chat == chat }.ownReaction(emoji, message)
-                                // Once given, an emoji cannot be given again, nor taken back. One that did not get through can be sent again.
-                                if (before == null || before.canRepeat) {
-                                    before?.let { talk.messages.remove(it.id) }
-                                    talk.radio.send(chat, emoji, replyTo = message.id, isReaction = true)
-                                }
-                            },
-                        )
-                    }
-                    composable(Page.Messages.route) { ChatsScreen(mesh, texts, openChat) }
-                    composable("chat/{channel}", listOf(navArgument("channel") { type = NavType.IntType })) {
-                        showChat(Chat.InChannel(it.arguments!!.getInt("channel")))
-                    }
-                    composable("direct/{node}", listOf(navArgument("node") { type = NavType.IntType })) {
-                        showChat(Chat.With(it.arguments!!.getInt("node")))
-                    }
-                    composable(Page.Settings.route) {
-                        val saved by savedMaps.sheets.collectAsStateWithLifecycle()
-                        val size by produceState<Long?>(null, saved) { value = savedMaps.size() }
-                        SettingsScreen(
-                            mesh, hidden, maxAge, showsWaypoints,
-                            onOpenAge = { screens.navigate("age") },
-                            onOpenChannels = { screens.navigate("channels") },
-                            onShowWaypoints = settings::showWaypoints,
-                            automaticMaps = automaticMaps == true,
-                            onAutomaticMaps = {
-                                settings.downloadMaps(it)
-                                savedMaps.forgetFailures() // whoever switches it on wants to see it work
-                            },
-                            maps = saved.size, size, onDeleteMaps,
-                        )
-                    }
-                    composable("age") {
-                        AgeScreen(maxAge) {
-                            settings.showUpTo(it)
+                }
+                composable("channels") { FilterScreen(mesh, hidden, settings::show, settings::showAll) }
+                val linkOf = { radio: ChosenRadio -> if (radio.address == chosen?.address) mesh.link else Link.NotConnected }
+                composable(Page.Connect.route) {
+                    val add = { screens.navigate("add") }
+                    ConnectScreen(radios, linkOf, { screens.navigate("radio/${Uri.encode(it.address)}") }, add.takeIf { bluetooth != null })
+                }
+                composable("radio/{address}") { entry ->
+                    val radio = radios.find { it.address == entry.arguments!!.getString("address") } ?: return@composable // removed
+                    val isChosen = radio.address == chosen?.address
+                    OneRadioScreen(
+                        radio, linkOf(radio),
+                        isInUse = isChosen && !isDisconnected,
+                        onConnect = {
+                            // What is in the way, the screen that adds a radio can ask for.
+                            val isReady = bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn() && bluetooth.isPaired(radio.address)
+                            if (isReady) onChoose(radio) else screens.navigate("add")
+                        },
+                        onDisconnect = { settings.disconnect(true) },
+                        onOpenNode = mesh.own?.takeIf { isChosen }?.let { { openNode(it.num) } },
+                        onRemove = {
                             screens.popBackStack()
-                        }
-                    }
-                    composable("channels") { FilterScreen(mesh, hidden, settings::show, settings::showAll) }
-                    val linkOf = { radio: ChosenRadio -> if (radio.address == chosen?.address) mesh.link else Link.NotConnected }
-                    composable(Page.Connect.route) {
-                        val add = { screens.navigate("add") }
-                        ConnectScreen(radios, linkOf, { screens.navigate("radio/${Uri.encode(it.address)}") }, add.takeIf { bluetooth != null })
-                    }
-                    composable("radio/{address}") { entry ->
-                        val radio = radios.find { it.address == entry.arguments!!.getString("address") } ?: return@composable // removed
-                        val isChosen = radio.address == chosen?.address
-                        OneRadioScreen(
-                            radio, linkOf(radio),
-                            isInUse = isChosen && !isDisconnected,
-                            onConnect = {
-                                // What is in the way, the screen that adds a radio can ask for.
-                                val isReady = bluetooth == null || bluetooth.isAllowed() && bluetooth.isOn() && bluetooth.isPaired(radio.address)
-                                if (isReady) onChoose(radio) else screens.navigate("add")
-                            },
-                            onDisconnect = { settings.disconnect(true) },
-                            onOpenNode = mesh.own?.takeIf { isChosen }?.let { { openNode(it.num) } },
-                            onRemove = {
-                                screens.popBackStack()
-                                onRemove(radio.address)
-                            },
-                        )
-                    }
-                    if (bluetooth != null) {
-                        composable("add") {
-                            RadioScreen(bluetooth, radios) {
-                                onChoose(it)
-                                screens.popBackStack()
-                            }
+                            onRemove(radio.address)
+                        },
+                    )
+                }
+                if (bluetooth != null) {
+                    composable("add") {
+                        RadioScreen(bluetooth, radios) {
+                            onChoose(it)
+                            screens.popBackStack()
                         }
                     }
                 }

@@ -285,7 +285,9 @@ pairing with a real radio over Bluetooth and the map of a real mesh have worked.
 - British spelling in code (`centre`, `colour`). About 140 characters a line at most.
 - Texts on the screen are short, in sentence case, and say what the user can do.
 - Distances in feet, and in miles from one mile on.
-- The clock is always in the middle at the top, also while a list scrolls (`PageScaffold`), a button like the one for the menu, with a stopwatch and a timer side by side below it.
+- The clock is always in the middle at the top, also while a list scrolls (`PageScaffold`), a button like the one for the menu, with a stopwatch and a timer. On the map they show their times side by side
+  below it. Where rows scroll behind the clock, which is on every other page and in both menus, each is only an icon beside it, so that
+  they take no room there.
   They do not change their width with each second. A timer that is done flashes there, and does nothing else: no sound, no vibration,
   no alert while the app is closed. The maintainer chose so.
 - A menu opens with the current page in the middle, as far as the list allows, and fades where it goes on.
